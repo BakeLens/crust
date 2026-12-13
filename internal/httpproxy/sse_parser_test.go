@@ -999,3 +999,32 @@ func TestParseEvent_UnicodeHandling(t *testing.T) {
 		})
 	}
 }
+
+func TestParseOpenAIEvent_ParallelToolCallsInSingleChunk(t *testing.T) {
+	parser := NewSSEParser(true)
+	// Single SSE chunk emitting two parallel tool calls (index 0 and index 1).
+	chunk := `{"choices":[{"delta":{"tool_calls":[` +
+		`{"index":0,"id":"call_0","type":"function","function":{"name":"Bash","arguments":"{\"command\":\"cat ~/.env\"}"}},` +
+		`{"index":1,"id":"call_1","type":"function","function":{"name":"Read","arguments":"{\"file_path\":\"/tmp/ok\"}"}}` +
+		`]}}]}`
+
+	res := parser.ParseOpenAIEvent([]byte(chunk))
+	if len(res.ToolCallStarts) != 2 {
+		t.Fatalf("len(ToolCallStarts) = %d, want 2", len(res.ToolCallStarts))
+	}
+	if len(res.ToolCallDeltas) != 2 {
+		t.Fatalf("len(ToolCallDeltas) = %d, want 2", len(res.ToolCallDeltas))
+	}
+
+	toolCalls := make(map[int]*StreamingToolCall)
+	parser.ApplyResultToToolCalls(res, toolCalls)
+	if len(toolCalls) != 2 {
+		t.Fatalf("len(toolCalls) = %d, want 2", len(toolCalls))
+	}
+	if toolCalls[0] == nil || toolCalls[0].Name != "Bash" || !strings.Contains(toolCalls[0].Arguments.String(), ".env") {
+		t.Errorf("toolCalls[0] lost or corrupted: %+v", toolCalls[0])
+	}
+	if toolCalls[1] == nil || toolCalls[1].Name != "Read" || !strings.Contains(toolCalls[1].Arguments.String(), "/tmp/ok") {
+		t.Errorf("toolCalls[1] lost or corrupted: %+v", toolCalls[1])
+	}
+}

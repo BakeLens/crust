@@ -292,6 +292,37 @@ func TestBuiltinMCPClientsHaveDistinctPaths(t *testing.T) {
 	}
 }
 
+func TestHTTPAgentRestore_DeletesOriginallyAbsentKey(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+
+	// Original config has NO "baseUrl" key.
+	writeJSON(t, cfgPath, map[string]any{
+		"apiKey": "sk-test",
+	})
+
+	agent := &registry.HTTPAgent{
+		AgentName:  "TestAgent",
+		ConfigPath: func() string { return cfgPath },
+		URLKey:     "baseUrl",
+	}
+
+	if err := agent.Patch(9090, ""); err != nil {
+		t.Fatalf("Patch: %v", err)
+	}
+	if err := agent.Restore(); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+
+	restored := readJSON(t, cfgPath)
+	if _, exists := restored["baseUrl"]; exists {
+		t.Errorf("expected absent baseUrl key to be deleted on Restore, got: %v", restored)
+	}
+	if restored["apiKey"] != "sk-test" {
+		t.Errorf("apiKey altered: %v", restored["apiKey"])
+	}
+}
+
 // helpers
 
 func writeJSON(t *testing.T, path string, v any) {

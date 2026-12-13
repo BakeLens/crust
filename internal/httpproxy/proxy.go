@@ -40,12 +40,46 @@ type requestBody struct {
 	Input    json.RawMessage  `json:"input,omitempty"` // Responses API: input items
 }
 
-// toolDefinition represents a tool definition in the request
-type toolDefinition struct {
+// toolFunctionDef represents the nested "function" object in OpenAI Chat Completions tool definitions.
+type toolFunctionDef struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
-	InputSchema json.RawMessage `json:"input_schema,omitempty"` // Anthropic format
-	Parameters  json.RawMessage `json:"parameters,omitempty"`   // OpenAI format
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
+}
+
+// toolDefinition represents a tool definition in Anthropic, OpenAI Chat Completions,
+// or OpenAI Responses API requests.
+type toolDefinition struct {
+	Name        string           `json:"name"`
+	Description string           `json:"description,omitempty"`
+	InputSchema json.RawMessage  `json:"input_schema,omitempty"` // Anthropic format
+	Parameters  json.RawMessage  `json:"parameters,omitempty"`   // OpenAI Responses API format
+	Function    *toolFunctionDef `json:"function,omitempty"`     // OpenAI Chat Completions format
+}
+
+// ResolvedName returns the tool's name across Anthropic, Responses API, and Chat Completions schemas.
+func (t toolDefinition) ResolvedName() string {
+	if t.Name != "" {
+		return t.Name
+	}
+	if t.Function != nil {
+		return t.Function.Name
+	}
+	return ""
+}
+
+// ResolvedSchema returns the tool's JSON schema across Anthropic, Responses API, and Chat Completions schemas.
+func (t toolDefinition) ResolvedSchema() json.RawMessage {
+	if len(t.InputSchema) > 0 {
+		return t.InputSchema
+	}
+	if len(t.Parameters) > 0 {
+		return t.Parameters
+	}
+	if t.Function != nil {
+		return t.Function.Parameters
+	}
+	return nil
 }
 
 // requestMessage represents a message in the request

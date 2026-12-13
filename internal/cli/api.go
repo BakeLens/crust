@@ -38,6 +38,9 @@ func NewAPIClient(remoteAddr ...string) *APIClient {
 	}
 	socketPath := cfg.API.SocketPath
 	if socketPath == "" {
+		if runningPort, err := daemon.ReadPort(); err == nil {
+			cfg.Server.Port = runningPort
+		}
 		socketPath = daemon.SocketFile(cfg.Server.Port)
 	}
 	return &APIClient{
@@ -75,15 +78,15 @@ func (c *APIClient) CheckHealth() (bool, error) {
 	return resp.StatusCode == http.StatusOK, nil
 }
 
-// IsServerRunning checks if the Crust management API is reachable.
+// IsServerRunning checks if the Crust management API is reachable using a read-only endpoint.
 func (c *APIClient) IsServerRunning() bool {
-	url := c.APIURL() + "/api/crust/rules/reload"
-	resp, err := c.Client.Post(url, "application/json", nil) //nolint:noctx
+	url := c.APIURL() + "/api/crust/rules"
+	resp, err := c.Client.Get(url) //nolint:noctx
 	if err != nil || resp == nil {
 		return false
 	}
 	defer resp.Body.Close()
-	return true
+	return resp.StatusCode == http.StatusOK
 }
 
 // ReloadRules triggers a hot reload of rules.
