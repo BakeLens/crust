@@ -2300,6 +2300,8 @@ func TestHandleBufferedStreamingRequest_GzipCompressedSSEBlocked(t *testing.T) {
 
 	proxy := setupTestProxyWithInterceptor(t, upstream, interceptor)
 	proxy.secCfg.BufferStreaming = true
+	proxy.secCfg.MaxBufferEvents = 100
+	proxy.secCfg.BufferTimeout = 30
 	proxy.secCfg.BlockMode = types.BlockModeRemove
 
 	reqBody := `{"model":"claude-3","stream":true,"max_tokens":100,"tools":[{"name":"Bash","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hi"}]}`
