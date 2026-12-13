@@ -223,7 +223,7 @@ Mobile and desktop rules are unified using virtual paths (`mobile://`) — the s
 
 ### Built-in Rules
 
-Crust ships with **42 security rules** (39 locked, 3 user-disablable) and **51 DLP token-detection patterns** out of the box:
+Crust ships with **44 security rules** (41 locked, 3 user-disablable) and **51 DLP token-detection patterns** out of the box:
 
 | Category | What's Protected |
 |----------|-----------------|

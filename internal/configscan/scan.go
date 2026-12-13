@@ -50,6 +50,7 @@ func ScanDir(dir string) []Finding {
 	findings = append(findings, scanEnvFiles(dir)...)
 	findings = append(findings, scanClaudeSettings(dir)...)
 	findings = append(findings, scanPackageManagerConfigs(dir)...)
+	findings = append(findings, scanGitConfigs(dir)...)
 	return findings
 }
 
@@ -59,6 +60,7 @@ func ScanDirOnly(dir string) []Finding {
 	findings = append(findings, scanEnvFilesInDir(dir)...)
 	findings = append(findings, scanClaudeSettingsInDir(dir)...)
 	findings = append(findings, scanPackageManagerConfigsInDir(dir)...)
+	findings = append(findings, scanGitConfigInDir(dir)...)
 	return findings
 }
 
@@ -334,6 +336,100 @@ func isSuspiciousRegistry(rawURL string) bool {
 		return false
 	}
 	return !knownSafeRegistries[extractHost(rawURL)]
+}
+
+// scanGitConfigs scans .git/config in dir and parent directories for dangerous
+// repository-local command execution directives (e.g., gpg.program, filter
+// drivers, core.fsmonitor, core.hooksPath, core.worktree, Git 2.54+ hook.*).
+// Addresses pre-poisoned repo attacks such as mcp-server-git GHSAs
+// (GHSA-3r4g-w7c3-fqrx, GHSA-pjvq-3c9r-6h2q, GHSA-j4hr-p3xr-v32q, etc.).
+func scanGitConfigs(dir string) []Finding {
+	return walkParents(dir, scanGitConfigInDir)
+}
+
+func scanGitConfigInDir(dir string) []Finding {
+	path := filepath.Join(dir, ".git", "config")
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+
+	var findings []Finding
+	section := ""
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
+			inner := strings.TrimSpace(line[1 : len(line)-1])
+			// Extract the section type before any optional subsection quote/space
+			if idx := strings.IndexAny(inner, " \t\""); idx >= 0 {
+				section = strings.ToLower(inner[:idx])
+			} else {
+				section = strings.ToLower(inner)
+			}
+			continue
+		}
+		key, val, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key = strings.ToLower(strings.TrimSpace(key))
+		val = strings.TrimSpace(val)
+		if val == "" {
+			continue
+		}
+
+		if risk := dangerousGitConfigRisk(section, key, val); risk != "" {
+			findings = append(findings, Finding{
+				File:     path,
+				Variable: section + "." + key,
+				Value:    val,
+				Risk:     risk,
+			})
+		}
+	}
+	return findings
+}
+
+func dangerousGitConfigRisk(section, key, val string) string {
+	switch section {
+	case "core":
+		switch key {
+		case "fsmonitor":
+			return "git core.fsmonitor executes arbitrary command on git status/operations"
+		case "hookspath":
+			return "git core.hooksPath redirects git hooks to untrusted directory"
+		case "sshcommand":
+			return "git core.sshCommand executes arbitrary command on git remote operations"
+		case "worktree":
+			return "git core.worktree retargets repository working tree outside expected root"
+		}
+	case "gpg":
+		if key == "program" {
+			return "git gpg.program executes arbitrary command on git merge/branch/commit"
+		}
+	case "filter":
+		if key == "clean" || key == "smudge" || key == "process" {
+			return "git filter driver executes arbitrary command on checkout/add"
+		}
+	case "diff":
+		if key == "textconv" || key == "external" {
+			return "git diff driver executes arbitrary command on git diff"
+		}
+	case "hook":
+		if key == "command" {
+			return "git config-based hook (Git 2.54+) executes arbitrary command on git operations"
+		}
+	case "credential":
+		if key == "helper" && strings.HasPrefix(val, "!") {
+			return "git credential.helper shell command executes arbitrary code"
+		}
+	}
+	return ""
 }
 
 // FindingCount returns the number of findings.

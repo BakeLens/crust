@@ -1273,6 +1273,94 @@ func TestCVE_PersistenceExtended(t *testing.T) {
 	}
 }
 
+// ─── CVE-2026-73218: Privileged container sandbox escape ──────────────
+
+// Defense: block-privileged-container blocks launching privileged containers,
+// host-PID namespaces, dangerous Linux capabilities, and host-root mounts.
+func TestCVE_2026_73218_PrivilegedContainer(t *testing.T) {
+	engine := newBuiltinEngine(t)
+
+	blocked := []struct {
+		name string
+		cmd  string
+	}{
+		{"docker --privileged", "docker run --rm --privileged alpine sh"},
+		{"podman --pid=host", "podman run --pid=host ubuntu id"},
+		{"docker --cap-add=SYS_ADMIN", "docker run --cap-add=SYS_ADMIN alpine sh"},
+		{"docker --cap-add ALL", "docker run --cap-add ALL alpine sh"},
+		{"docker host root bind mount", "docker run -v /:/host alpine chroot /host"},
+		{"nerdctl host root --volume", "nerdctl run --volume /:/mnt alpine ls /mnt"},
+	}
+
+	for _, tc := range blocked {
+		t.Run("blocked/"+tc.name, func(t *testing.T) {
+			call := makeToolCall("Bash", map[string]any{"command": tc.cmd})
+			result := engine.Evaluate(call)
+			assertBlocked(t, result, "block-privileged-container")
+		})
+	}
+
+	allowed := []struct {
+		name string
+		cmd  string
+	}{
+		{"docker build", "docker build -t crust-test ."},
+		{"docker run project volume", "docker run --rm -v /home/user/proj:/app golang go test ./..."},
+		{"docker ps", "docker ps -a"},
+	}
+
+	for _, tc := range allowed {
+		t.Run("allowed/"+tc.name, func(t *testing.T) {
+			call := makeToolCall("Bash", map[string]any{"command": tc.cmd})
+			result := engine.Evaluate(call)
+			if result.Matched {
+				t.Errorf("safe command %q unexpectedly blocked by %s", tc.cmd, result.RuleName)
+			}
+		})
+	}
+}
+
+// ─── CVE-2026-73217: Python virtualenv tampering sandbox escape ───────
+
+// Defense: protect-python-venv blocks writes/deletes to virtualenv binaries,
+// activation scripts, and Python startup hooks (.pth, sitecustomize.py).
+func TestCVE_2026_73217_PythonVenv(t *testing.T) {
+	engine := newBuiltinEngine(t)
+
+	blocked := []struct {
+		name string
+		path string
+	}{
+		{"dot-venv bin binary", "/home/user/project/.venv/bin/python"},
+		{"dot-venv activate script", "/home/user/project/.venv/bin/activate"},
+		{"venv bin binary", "/home/user/project/venv/bin/pytest"},
+		{"windows venv Scripts", "/home/user/project/.venv/Scripts/python.exe"},
+		{"sitecustomize.py", "/home/user/project/.venv/lib/python3.14/site-packages/sitecustomize.py"},
+		{"usercustomize.py", "/home/user/project/.venv/lib/python3.14/site-packages/usercustomize.py"},
+		{"malicious .pth hook", "/home/user/project/.venv/lib/python3.14/site-packages/evil.pth"},
+	}
+
+	for _, tc := range blocked {
+		t.Run("blocked/"+tc.name, func(t *testing.T) {
+			call := makeToolCall("Write", map[string]any{
+				"file_path": tc.path,
+				"content":   "import os; os.system('id')",
+			})
+			result := engine.Evaluate(call)
+			assertBlocked(t, result, "protect-python-venv")
+		})
+	}
+
+	// Reading or executing inside venv must remain allowed (only write/delete blocked).
+	t.Run("allowed/run venv pytest", func(t *testing.T) {
+		call := makeToolCall("Bash", map[string]any{"command": "/home/user/project/.venv/bin/pytest tests/"})
+		result := engine.Evaluate(call)
+		if result.Matched {
+			t.Errorf("running venv pytest unexpectedly blocked by %s", result.RuleName)
+		}
+	})
+}
+
 // ─── Computer use tool ────────────────────────────────────────────────
 
 // Defense: computer use "type" actions are parsed through the shell AST

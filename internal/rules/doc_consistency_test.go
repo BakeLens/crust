@@ -120,8 +120,8 @@ func TestDocConsistency_ProtectionRules(t *testing.T) {
 //   - docs/cli.md: update locked count to match
 
 const (
-	wantTotalRuleCount      = 42
-	wantLockedRuleCount     = 39
+	wantTotalRuleCount      = 44
+	wantLockedRuleCount     = 41
 	wantUserDisablableCount = 3
 )
 
@@ -165,8 +165,8 @@ func TestDocConsistency_BuiltinRuleCounts(t *testing.T) {
 	}
 
 	// Assert docs reflect the source counts (README uses markdown bold around numbers)
-	docContains(t, "README.md", "42 security rules")
-	docContains(t, "README.md", "39 locked")
+	docContains(t, "README.md", "44 security rules")
+	docContains(t, "README.md", "41 locked")
 	docContains(t, "README.md", "3 user-disablable")
 }
 

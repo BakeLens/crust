@@ -13,8 +13,8 @@ import (
 
 const (
 	file          = "builtin/security.yaml"
-	expectedHash  = "28c8de6d63e7258042c30e6f074c11beb789d83eb83376d37473f77270d75e401652dc64a38bf2eec51a10ad3aef3bbe1b96e66b92d4a8b8ece9c5351adb996c"
-	expectedCount = 39
+	expectedHash  = "f455dfb3ac31f764b8f7722d4377bdc699ce24b8f4ce69a913159add391dde79c58bbf500532dc8bc3011bbcb9d019511caa518879fe395caa23be220cda35c3"
+	expectedCount = 41
 )
 
 // Critical rules that must be present — removal would silently disable
@@ -59,6 +59,8 @@ var criticalRules = []string{
 	"detect-chmod-setuid",
 	"detect-permission-tools",
 	"protect-persistence-extended",
+	"block-privileged-container",
+	"protect-python-venv",
 }
 
 func main() {
