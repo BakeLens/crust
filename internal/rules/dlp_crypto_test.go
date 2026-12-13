@@ -376,3 +376,29 @@ func TestBIP39UnifiedWordlistCount(t *testing.T) {
 		}
 	}
 }
+
+func TestBase58CheckDecode(t *testing.T) {
+	// Genesis block Bitcoin address: version 0x00 (leading '1'), 20-byte hash160 payload.
+	payload, ver, err := base58CheckDecode("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa")
+	if err != nil {
+		t.Fatalf("base58CheckDecode(genesis address) unexpected error: %v", err)
+	}
+	if ver != 0x00 {
+		t.Errorf("version = 0x%02x, want 0x00", ver)
+	}
+	if len(payload) != 20 {
+		t.Errorf("len(payload) = %d, want 20", len(payload))
+	}
+
+	// Corrupt last char -> checksum mismatch.
+	if _, _, err := base58CheckDecode("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"); err == nil {
+		t.Error("expected checksum error for corrupted address, got nil")
+	}
+
+	// Invalid characters ('0', 'O', 'I', 'l'), empty, and too-short inputs.
+	for _, bad := range []string{"", "1111", "0OIl", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfN0"} {
+		if _, _, err := base58CheckDecode(bad); err == nil {
+			t.Errorf("base58CheckDecode(%q) = nil error, want error", bad)
+		}
+	}
+}

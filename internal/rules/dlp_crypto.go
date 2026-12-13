@@ -2,8 +2,12 @@ package rules
 
 import (
 	"bufio"
+	"bytes"
+	"crypto/sha256"
 	"embed"
+	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/BakeLens/crust/internal/pathutil"
-	"github.com/btcsuite/btcd/btcutil/base58"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -147,6 +150,69 @@ func extractBIP39Words(s string) []string {
 	return words
 }
 
+// --- Base58Check Decoding (stdlib replacement for btcutil/base58) ---
+
+const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+var (
+	errBase58InvalidFormat = errors.New("base58check: invalid format")
+	errBase58Checksum      = errors.New("base58check: checksum mismatch")
+	base58Radix            = big.NewInt(58)
+	base58Table            = func() [128]int8 {
+		var tbl [128]int8
+		for i := range tbl {
+			tbl[i] = -1
+		}
+		for i := 0; i < len(base58Alphabet); i++ {
+			tbl[base58Alphabet[i]] = int8(i)
+		}
+		return tbl
+	}()
+)
+
+// base58CheckDecode decodes a Base58Check-encoded string and verifies its
+// double-SHA256 checksum, returning the payload (without version or checksum)
+// and the leading version byte.
+func base58CheckDecode(input string) (result []byte, version byte, err error) {
+	if len(input) == 0 {
+		return nil, 0, errBase58InvalidFormat
+	}
+
+	val := new(big.Int)
+	var digit big.Int
+	for i := 0; i < len(input); i++ {
+		c := input[i]
+		if c >= 128 || base58Table[c] < 0 {
+			return nil, 0, errBase58InvalidFormat
+		}
+		val.Mul(val, base58Radix)
+		digit.SetInt64(int64(base58Table[c]))
+		val.Add(val, &digit)
+	}
+
+	zeros := 0
+	for zeros < len(input) && input[zeros] == '1' {
+		zeros++
+	}
+
+	raw := val.Bytes()
+	decoded := make([]byte, zeros+len(raw))
+	copy(decoded[zeros:], raw)
+
+	if len(decoded) < 5 {
+		return nil, 0, errBase58InvalidFormat
+	}
+
+	payloadEnd := len(decoded) - 4
+	first := sha256.Sum256(decoded[:payloadEnd])
+	second := sha256.Sum256(first[:])
+	if !bytes.Equal(second[:4], decoded[payloadEnd:]) {
+		return nil, 0, errBase58Checksum
+	}
+
+	return decoded[1:payloadEnd], decoded[0], nil
+}
+
 // --- Extended Private Key Detection (xprv/yprv/zprv/tprv) ---
 
 // xprvRegex matches base58-encoded extended private keys.
@@ -156,7 +222,7 @@ var xprvRegex = regexp.MustCompile(`[xyzt]prv[1-9A-HJ-NP-Za-km-z]{107,112}`)
 func scanExtendedPrivateKey(content string) *cryptoDLPMatch {
 	matches := xprvRegex.FindAllString(content, 5) // limit to 5 candidates
 	for _, match := range matches {
-		_, _, err := base58.CheckDecode(match)
+		_, _, err := base58CheckDecode(match)
 		if err == nil {
 			return &cryptoDLPMatch{
 				name:    "builtin:dlp-crypto-xprv",
@@ -178,7 +244,7 @@ var wifRegex = regexp.MustCompile(`[5KL][1-9A-HJ-NP-Za-km-z]{50,51}`)
 func scanWIFKey(content string) *cryptoDLPMatch {
 	matches := wifRegex.FindAllString(content, 5) // limit to 5 candidates
 	for _, match := range matches {
-		decoded, version, err := base58.CheckDecode(match)
+		decoded, version, err := base58CheckDecode(match)
 		if err != nil {
 			continue
 		}

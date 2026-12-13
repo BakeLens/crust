@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Crust Installer for Windows.
@@ -51,7 +51,7 @@ $GitHubRepo  = "BakeLens/crust"
 $BinaryName  = "crust.exe"
 $InstallDir  = Join-Path $env:LOCALAPPDATA "Crust"
 $DataDir     = Join-Path $env:USERPROFILE  ".crust"
-$GoMinVer    = "1.26.1"
+$GoMinVer    = "1.27.5"
 
 # ─── Plain mode (matches Go TUI IsPlainMode logic) ───────────────────────────
 $PlainMode = $env:NO_COLOR -ne $null -or $env:CI -eq "true" -or -not [Environment]::UserInteractive

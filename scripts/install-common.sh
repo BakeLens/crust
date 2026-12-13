@@ -36,7 +36,7 @@ GITHUB_REPO="BakeLens/crust"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 BINARY_NAME="crust"
 DATA_DIR="${DATA_DIR:-$HOME/.crust}"
-GO_MIN_VERSION="1.26.1"
+GO_MIN_VERSION="1.27.5"
 GO_DL_BASE="https://dl.google.com/go"
 
 # ─── Step counter & progress bar ─────────────────────────────────────────────
@@ -250,16 +250,18 @@ _go_current_version() {
     go version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1
 }
 
-# Returns 0 if installed Go meets GO_MIN_VERSION (1.26.1).
+# Returns 0 if installed Go meets GO_MIN_VERSION.
 _go_version_ok() {
     command -v go &>/dev/null || return 1
     local ver; ver=$(_go_current_version)
-    local maj min pat
+    local maj min pat req_maj req_min req_pat
     IFS='.' read -r maj min pat <<< "$ver"
+    IFS='.' read -r req_maj req_min req_pat <<< "$GO_MIN_VERSION"
     pat="${pat:-0}"
-    [ "$maj" -gt 1 ] && return 0
-    [ "$maj" -eq 1 ] && [ "$min" -gt 26 ] && return 0
-    [ "$maj" -eq 1 ] && [ "$min" -eq 26 ] && [ "$pat" -ge 1 ] && return 0
+    req_pat="${req_pat:-0}"
+    [ "$maj" -gt "$req_maj" ] && return 0
+    [ "$maj" -eq "$req_maj" ] && [ "$min" -gt "$req_min" ] && return 0
+    [ "$maj" -eq "$req_maj" ] && [ "$min" -eq "$req_min" ] && [ "$pat" -ge "$req_pat" ] && return 0
     return 1
 }
 
