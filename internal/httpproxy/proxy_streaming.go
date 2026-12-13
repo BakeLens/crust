@@ -29,6 +29,7 @@ func (p *Proxy) handleStreamingRequest(ctx *RequestContext) {
 
 	// Use reverse proxy for non-buffered streaming
 	proxy := &httputil.ReverseProxy{
+		Transport: p.client.Transport,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL = ctx.UpstreamReq.URL
 			pr.Out.Host = ctx.UpstreamReq.URL.Host
@@ -133,13 +134,9 @@ func (p *Proxy) handleBufferedStreamingRequest(ctx *RequestContext, secCfg secur
 	timeout := time.Duration(secCfg.BufferTimeout) * time.Second
 	availableTools := make([]AvailableTool, 0, len(ctx.Tools))
 	for _, t := range ctx.Tools {
-		schema := t.InputSchema
-		if len(schema) == 0 {
-			schema = t.Parameters // OpenAI format
-		}
 		availableTools = append(availableTools, AvailableTool{
-			Name:        t.Name,
-			InputSchema: schema,
+			Name:        t.ResolvedName(),
+			InputSchema: t.ResolvedSchema(),
 		})
 	}
 	buffer := NewBufferedSSEWriter(ctx.Writer,

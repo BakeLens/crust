@@ -167,9 +167,14 @@ type ParseResult struct {
 	// Content accumulation
 	TextContent string
 
-	// Tool call events
-	ToolCallStart *ToolCallStartEvent
-	ToolCallDelta *ToolCallDeltaEvent
+	// Tool call events. Single-item pointers are kept for single-event
+	// formats (Anthropic, Responses API) and backwards compatibility;
+	// slices capture all parallel tool calls emitted in a single chunk
+	// (e.g. OpenAI Chat Completions delta.tool_calls).
+	ToolCallStart  *ToolCallStartEvent
+	ToolCallDelta  *ToolCallDeltaEvent
+	ToolCallStarts []ToolCallStartEvent
+	ToolCallDeltas []ToolCallDeltaEvent
 }
 
 // ToolCallStartEvent represents the start of a new tool call.
@@ -255,19 +260,23 @@ func (p *SSEParser) ParseOpenAIEvent(data []byte) ParseResult {
 				if p.sanitize && name != "" {
 					name = rules.SanitizeToolName(name)
 				}
-				result.ToolCallStart = &ToolCallStartEvent{
+				ev := ToolCallStartEvent{
 					Index: tc.Index,
 					ID:    tc.ID,
 					Name:  name,
 				}
+				result.ToolCallStarts = append(result.ToolCallStarts, ev)
+				result.ToolCallStart = &ev
 			}
 
 			// Tool call delta (has arguments)
 			if tc.Function.Arguments != "" {
-				result.ToolCallDelta = &ToolCallDeltaEvent{
+				ev := ToolCallDeltaEvent{
 					Index:       tc.Index,
 					PartialJSON: tc.Function.Arguments,
 				}
+				result.ToolCallDeltas = append(result.ToolCallDeltas, ev)
+				result.ToolCallDelta = &ev
 			}
 		}
 	}
@@ -356,22 +365,36 @@ func (p *SSEParser) ParseOpenAIResponsesEvent(eventType string, data []byte) Par
 func (p *SSEParser) ApplyResultToToolCalls(result ParseResult, toolCalls map[int]*StreamingToolCall) bool {
 	newToolCall := false
 
-	if result.ToolCallStart != nil {
-		tc, exists := toolCalls[result.ToolCallStart.Index]
+	applyStart := func(start ToolCallStartEvent) {
+		tc, exists := toolCalls[start.Index]
 		if !exists {
 			tc = &StreamingToolCall{}
-			toolCalls[result.ToolCallStart.Index] = tc
+			toolCalls[start.Index] = tc
 			newToolCall = true
 		}
-		if result.ToolCallStart.ID != "" {
-			tc.ID = result.ToolCallStart.ID
+		if start.ID != "" {
+			tc.ID = start.ID
 		}
-		if result.ToolCallStart.Name != "" {
-			tc.Name = result.ToolCallStart.Name
+		if start.Name != "" {
+			tc.Name = start.Name
 		}
 	}
 
-	if result.ToolCallDelta != nil {
+	if len(result.ToolCallStarts) > 0 {
+		for _, start := range result.ToolCallStarts {
+			applyStart(start)
+		}
+	} else if result.ToolCallStart != nil {
+		applyStart(*result.ToolCallStart)
+	}
+
+	if len(result.ToolCallDeltas) > 0 {
+		for _, delta := range result.ToolCallDeltas {
+			if tc, exists := toolCalls[delta.Index]; exists {
+				tc.Arguments.WriteString(delta.PartialJSON)
+			}
+		}
+	} else if result.ToolCallDelta != nil {
 		if tc, exists := toolCalls[result.ToolCallDelta.Index]; exists {
 			tc.Arguments.WriteString(result.ToolCallDelta.PartialJSON)
 		}

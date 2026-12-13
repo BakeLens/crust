@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
+
+	"github.com/BakeLens/crust/internal/mcpdiscover"
 )
 
 func init() {
@@ -16,11 +19,10 @@ func init() {
 	// config file. On macOS, Electron apps respect HTTPS_PROXY if set via
 	// launchctl setenv (applies to all GUI apps launched by launchd).
 	//
-	// Patch: set HTTPS_PROXY to Crust's proxy URL via launchctl.
-	// Restore: unset HTTPS_PROXY via launchctl.
-	//
-	// The user must relaunch Claude Desktop after patching for the env var
-	// to take effect (launchctl setenv applies to newly launched processes).
+	// Patch: set HTTPS_PROXY to Crust's proxy URL via launchctl (only if
+	// /Applications/Claude.app is installed).
+	// Restore: unset HTTPS_PROXY/HTTP_PROXY only if currently pointing at
+	// Crust's localhost proxy, preserving any user/corporate proxy settings.
 	Register(&FuncTarget{
 		AgentName: "Claude Desktop (proxy)",
 		InstalledFunc: func() bool {
@@ -28,6 +30,9 @@ func init() {
 			return err == nil
 		},
 		PatchFunc: func(proxyPort int, _ string) error {
+			if _, err := os.Stat("/Applications/Claude.app"); err != nil {
+				return mcpdiscover.ErrNothingPatched
+			}
 			proxyURL := fmt.Sprintf("http://localhost:%d", proxyPort)
 			if err := launchctlSetenv("HTTPS_PROXY", proxyURL); err != nil {
 				return fmt.Errorf("set HTTPS_PROXY for Claude Desktop: %w", err)
@@ -38,16 +43,26 @@ func init() {
 			return nil
 		},
 		RestoreFunc: func() error {
-			// Best-effort: unset both. Errors are non-fatal (var may not be set).
-			if err := launchctlUnsetenv("HTTPS_PROXY"); err != nil {
-				log.Debug("unsetenv HTTPS_PROXY: %v", err)
-			}
-			if err := launchctlUnsetenv("HTTP_PROXY"); err != nil {
-				log.Debug("unsetenv HTTP_PROXY: %v", err)
+			for _, key := range []string{"HTTPS_PROXY", "HTTP_PROXY"} {
+				cur := launchctlGetenv(key)
+				if strings.HasPrefix(cur, "http://localhost:") || strings.HasPrefix(cur, "http://127.0.0.1:") {
+					if err := launchctlUnsetenv(key); err != nil {
+						log.Debug("unsetenv %s: %v", key, err)
+					}
+				}
 			}
 			return nil
 		},
 	})
+}
+
+// launchctlGetenv reads a launchd environment variable, returning "" on error or unset.
+func launchctlGetenv(key string) string {
+	out, err := exec.CommandContext(context.Background(), "launchctl", "getenv", key).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // launchctlSetenv sets an environment variable for all GUI apps via launchd.

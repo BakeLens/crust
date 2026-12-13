@@ -210,7 +210,7 @@ func (b *BufferedSSEWriter) parseEvent(eventType string, data []byte) {
 	}
 
 	// Also mark hasToolUse if we got a tool call delta for an existing tool
-	if result.ToolCallDelta != nil {
+	if result.ToolCallDelta != nil || len(result.ToolCallDeltas) > 0 {
 		b.hasToolUse = true
 	}
 }
@@ -848,14 +848,54 @@ func (b *BufferedSSEWriter) flushFilteredOpenAIResponsesEvents(blockedIndices, r
 			}
 		}
 
-		// Inject warning before response.completed (for remove mode)
-		if !warningInjected && event.EventType == sseResponseCompleted {
-			if len(blockedIndices) > 0 {
-				if err := b.injectWarning(blockedCalls); err != nil {
-					log.Warn("Failed to inject Responses API warning: %v", err)
+		// Inject warning before response.completed (for remove mode) and filter
+		// blocked/replaced tool calls out of response.completed's response.output
+		// so clients reading the final aggregated payload cannot execute blocked calls.
+		if event.EventType == sseResponseCompleted {
+			if !warningInjected {
+				if len(blockedIndices) > 0 {
+					if err := b.injectWarning(blockedCalls); err != nil {
+						log.Warn("Failed to inject Responses API warning: %v", err)
+					}
+				}
+				warningInjected = true
+			}
+			if len(blockedIndices) > 0 || len(replacedIndices) > 0 {
+				var payload map[string]any
+				if err := json.Unmarshal(event.Data, &payload); err == nil {
+					if respObj, ok := payload["response"].(map[string]any); ok {
+						if outputs, ok := respObj["output"].([]any); ok {
+							filtered := make([]any, 0, len(outputs))
+							for idx, item := range outputs {
+								if blockedIndices[idx] {
+									continue
+								}
+								if matchResult, isReplaced := replacedIndices[idx]; isReplaced && hasShellTool {
+									if tc := b.toolCalls[idx]; tc != nil {
+										input := buildBlockedReplacement(tc.Name, matchResult)
+										if argBytes, mErr := marshalJSON(input); mErr == nil {
+											filtered = append(filtered, map[string]any{
+												"type":      "function_call",
+												"call_id":   tc.ID,
+												"id":        tc.ID,
+												"name":      shellToolName,
+												"arguments": string(argBytes),
+											})
+											continue
+										}
+									}
+								}
+								filtered = append(filtered, item)
+							}
+							respObj["output"] = filtered
+							if err := b.writeSSEEvent(event.EventType, payload); err != nil {
+								return err
+							}
+							continue
+						}
+					}
 				}
 			}
-			warningInjected = true
 		}
 
 		if err := b.writeRaw(event.Raw); err != nil {

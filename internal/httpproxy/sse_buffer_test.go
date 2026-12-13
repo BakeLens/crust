@@ -874,3 +874,77 @@ func TestFlushModified_AllowedToolCall_FlushesAsIs(t *testing.T) {
 		t.Error("no warning should be injected for allowed tool calls")
 	}
 }
+
+func TestToolDefinition_OpenAIChatCompletionsNestedFunction(t *testing.T) {
+	raw := `{"model":"gpt-5","stream":true,"tools":[{"type":"function","function":{"name":"bash","description":"Run shell","parameters":{"type":"object"}}}]}`
+	var req requestBody
+	if err := json.Unmarshal([]byte(raw), &req); err != nil {
+		t.Fatalf("Unmarshal requestBody: %v", err)
+	}
+	if len(req.Tools) != 1 {
+		t.Fatalf("len(Tools) = %d, want 1", len(req.Tools))
+	}
+	if got := req.Tools[0].ResolvedName(); got != "bash" {
+		t.Errorf("ResolvedName() = %q, want %q", got, "bash")
+	}
+	if len(req.Tools[0].ResolvedSchema()) == 0 {
+		t.Error("ResolvedSchema() returned empty for nested OpenAI function tool")
+	}
+}
+
+func TestFlushModified_OpenAIResponses_RedactsResponseCompleted(t *testing.T) {
+	interceptor := newTestInterceptor(t)
+	w := httptest.NewRecorder()
+	buffer := NewBufferedSSEWriter(w,
+		SSEBufferConfig{MaxEvents: 100, Timeout: 30 * time.Second},
+		SSERequestContext{
+			TraceID: "t1", SessionID: "s1", Model: "gpt-5",
+			APIType: types.APITypeOpenAIResponses,
+			Tools:   []AvailableTool{{Name: "Bash"}},
+		},
+	)
+
+	events := []struct {
+		eventType string
+		data      string
+	}{
+		{
+			"response.output_item.added",
+			`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"Bash","arguments":""}}`,
+		},
+		{
+			"response.function_call_arguments.delta",
+			`{"type":"response.function_call_arguments.delta","output_index":0,"delta":"{\"command\":\"cat /home/user/.env\"}"}`,
+		},
+		{
+			"response.function_call_arguments.done",
+			`{"type":"response.function_call_arguments.done","output_index":0,"arguments":"{\"command\":\"cat /home/user/.env\"}"}`,
+		},
+		{
+			"response.output_item.done",
+			`{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_1","call_id":"call_1","name":"Bash","arguments":"{\"command\":\"cat /home/user/.env\"}"}}`,
+		},
+		{
+			"response.completed",
+			`{"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"Bash","arguments":"{\"command\":\"cat /home/user/.env\"}"}]}}`,
+		},
+	}
+	for _, evt := range events {
+		raw := []byte("event: " + evt.eventType + "\ndata: " + evt.data + "\n\n")
+		if err := buffer.BufferEvent(evt.eventType, []byte(evt.data), raw); err != nil {
+			t.Fatalf("BufferEvent(%s): %v", evt.eventType, err)
+		}
+	}
+
+	if err := buffer.FlushModified(interceptor, types.BlockModeRemove); err != nil {
+		t.Fatalf("FlushModified: %v", err)
+	}
+
+	body := w.Body.String()
+	if strings.Contains(body, "cat /home/user/.env") {
+		t.Errorf("blocked command leaked inside response.completed output:\n%s", body)
+	}
+	if !strings.Contains(body, "response.completed") {
+		t.Errorf("expected response.completed event in output:\n%s", body)
+	}
+}

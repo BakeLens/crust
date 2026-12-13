@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/BakeLens/crust/internal/fileutil"
 	"github.com/BakeLens/crust/internal/protect"
@@ -57,6 +58,22 @@ func portFile() string {
 // WritePort writes the proxy port number to the port file.
 func WritePort(port int) error {
 	return fileutil.SecureWriteFile(portFile(), []byte(strconv.Itoa(port)))
+}
+
+// ReadPort reads the running daemon's proxy port from the port file.
+func ReadPort() (int, error) {
+	data, err := os.ReadFile(portFile())
+	if err != nil {
+		return 0, err
+	}
+	port, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		return 0, fmt.Errorf("invalid port file content: %w", err)
+	}
+	if port < 1 || port > 65535 {
+		return 0, fmt.Errorf("invalid port value: %d", port)
+	}
+	return port, nil
 }
 
 // ReadPID reads the PID from the PID file

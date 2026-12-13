@@ -153,6 +153,8 @@ func RunServer(scfg ServerConfig) error {
 			} else {
 				if err := ruleWatcher.Start(); err != nil {
 					log.Warn("Failed to start rule watcher: %v", err)
+				} else {
+					defer func() { _ = ruleWatcher.Stop() }()
 				}
 			}
 		}
@@ -183,9 +185,6 @@ func RunServer(scfg ServerConfig) error {
 		return fmt.Errorf("failed to initialize manager: %w", err)
 	}
 	defer func() {
-		if ruleWatcher != nil {
-			_ = ruleWatcher.Stop()
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = manager.Shutdown(ctx)

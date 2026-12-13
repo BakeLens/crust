@@ -144,7 +144,11 @@ func restoreJSONField(configPath, urlKey string) error {
 		return err
 	}
 
-	obj[urlKey] = string(original)
+	if len(original) == 0 {
+		delete(obj, urlKey)
+	} else {
+		obj[urlKey] = string(original)
+	}
 	restored, err := json.MarshalIndent(obj, "", "  ")
 	if err != nil {
 		return err
