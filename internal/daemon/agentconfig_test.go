@@ -131,8 +131,8 @@ func TestPatchEmptyOriginal(t *testing.T) {
 	}
 
 	restored := readJSON(t, configPath)
-	if got := restored["baseUrl"]; got != "" {
-		t.Errorf("after restore: baseUrl = %q, want empty", got)
+	if got, exists := restored["baseUrl"]; exists {
+		t.Errorf("after restore: baseUrl = %q, want key removed", got)
 	}
 }
 
