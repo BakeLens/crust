@@ -197,12 +197,21 @@ func Daemonize(args []string, extraEnvKeys []string) (int, error) {
 	cmd.Stdin = nil
 
 	// SECURITY: Use restricted environment to prevent injection attacks
-	// Only propagate essential environment variables
+	// Only propagate essential environment variables (including XDG/DBus for Linux keyring).
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + os.Getenv("HOME"),
 		"USER=" + os.Getenv("USER"),
 		"CRUST_DAEMON=1",
+	}
+	for _, key := range []string{
+		"DBUS_SESSION_BUS_ADDRESS",
+		"XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+		"TMPDIR",
+	} {
+		if v := os.Getenv(key); v != "" {
+			cmd.Env = append(cmd.Env, key+"="+v)
+		}
 	}
 	// SECURITY: LLM_API_KEY and DB_KEY are NOT propagated via env vars.
 	// The daemon reads secrets from OS keyring / file fallback directly.

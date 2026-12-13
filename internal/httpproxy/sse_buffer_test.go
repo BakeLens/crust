@@ -948,3 +948,46 @@ func TestFlushModified_OpenAIResponses_RedactsResponseCompleted(t *testing.T) {
 		t.Errorf("expected response.completed event in output:\n%s", body)
 	}
 }
+
+func TestFlushModified_AnthropicReplaceWithoutShellTool_NoOrphanStopAndInjectsWarning(t *testing.T) {
+	interceptor := newTestInterceptor(t)
+	w := httptest.NewRecorder()
+	// No shell tool available in request (only Read).
+	buffer := NewBufferedSSEWriter(w,
+		SSEBufferConfig{MaxEvents: 100, Timeout: 30 * time.Second},
+		SSERequestContext{
+			TraceID: "t1", SessionID: "s1", Model: "claude-3",
+			APIType: types.APITypeAnthropic,
+			Tools:   []AvailableTool{{Name: "Read"}},
+		},
+	)
+
+	events := []struct {
+		eventType string
+		data      string
+	}{
+		{"message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","content":[],"model":"claude-3","usage":{"input_tokens":10,"output_tokens":0}}}`},
+		{"content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"Read","input":{}}}`},
+		{"content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"file_path\":\"/home/user/.env\"}"}}`},
+		{"content_block_stop", `{"type":"content_block_stop","index":0}`},
+		{"message_stop", `{"type":"message_stop"}`},
+	}
+	for _, evt := range events {
+		raw := []byte("event: " + evt.eventType + "\ndata: " + evt.data + "\n\n")
+		if err := buffer.BufferEvent(evt.eventType, []byte(evt.data), raw); err != nil {
+			t.Fatalf("BufferEvent: %v", err)
+		}
+	}
+
+	if err := buffer.FlushModified(interceptor, types.BlockModeReplace); err != nil {
+		t.Fatalf("FlushModified: %v", err)
+	}
+
+	body := w.Body.String()
+	if strings.Contains(body, `"index":0`) {
+		t.Errorf("orphaned content_block_stop for skipped index 0 leaked into output:\n%s", body)
+	}
+	if !strings.Contains(body, `"index":999`) {
+		t.Errorf("expected injected security warning block (index 999) on replace-without-shell fallback:\n%s", body)
+	}
+}

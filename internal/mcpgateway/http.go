@@ -47,7 +47,11 @@ func NewHTTPGateway(upstreamURL string, engine rules.RuleEvaluator, tofu *TOFUTr
 		upstream: u,
 		engine:   engine,
 		client: &http.Client{
-			Timeout: 5 * time.Minute,
+			// Do not set Client.Timeout — it aborts long-lived SSE GET/POST streams.
+			// Bound only response header wait time via Transport.ResponseHeaderTimeout.
+			Transport: &http.Transport{
+				ResponseHeaderTimeout: 5 * time.Minute,
+			},
 		},
 		sessions: NewSessionStore(),
 		tofu:     tofu,

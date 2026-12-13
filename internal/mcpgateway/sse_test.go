@@ -3,6 +3,7 @@ package mcpgateway
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -240,4 +241,26 @@ func TestProxySSEStream_ContextCancel(t *testing.T) {
 	if count >= 100 {
 		t.Errorf("expected early exit on cancel, processed %d events", count)
 	}
+}
+
+type errResponseWriter struct {
+	header http.Header
+}
+
+func (e *errResponseWriter) Header() http.Header       { return e.header }
+func (e *errResponseWriter) WriteHeader(int)           {}
+func (e *errResponseWriter) Write([]byte) (int, error) { return 0, fmt.Errorf("client disconnected") }
+
+func TestProxySSEStream_CancelsReaderOnWriteError(t *testing.T) {
+	var sb strings.Builder
+	for range 200 {
+		sb.WriteString("data: event\n\n")
+	}
+
+	w := &errResponseWriter{header: make(http.Header)}
+	// Must return promptly on write error and cancel internal reader goroutine
+	// even though caller context is never canceled.
+	ProxySSEStream(t.Context(), strings.NewReader(sb.String()), w, func(e SSEEvent) (SSEEvent, bool) {
+		return e, true
+	})
 }

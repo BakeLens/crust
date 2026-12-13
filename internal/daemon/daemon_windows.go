@@ -83,15 +83,22 @@ func IsRunning() (bool, int) {
 		return false, 0
 	}
 
-	// On Windows, OpenProcess succeeds only if the process exists.
-	// PROCESS_QUERY_LIMITED_INFORMATION is the least-privilege access right.
+	// On Windows, OpenProcess can still succeed for an exited zombie process
+	// whose handle is held open elsewhere. Verify GetExitCodeProcess == STILL_ACTIVE (259).
+	const stillActive uint32 = 259
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 	if err != nil {
 		// Process doesn't exist, clean up stale PID file
 		_ = RemovePID() //nolint:errcheck // cleanup best effort
 		return false, 0
 	}
+	var exitCode uint32
+	exitErr := windows.GetExitCodeProcess(h, &exitCode)
 	windows.CloseHandle(h) //nolint:errcheck // best-effort cleanup
+	if exitErr != nil || exitCode != stillActive {
+		_ = RemovePID() //nolint:errcheck // cleanup best effort
+		return false, 0
+	}
 
 	return true, pid
 }
@@ -165,13 +172,22 @@ func Daemonize(args []string, extraEnvKeys []string) (int, error) {
 	cmd.Stderr = logFile
 	cmd.Stdin = nil
 
-	// SECURITY: Use restricted environment to prevent injection attacks
+	// SECURITY: Use restricted environment to prevent injection attacks while
+	// preserving core Windows OS runtime variables (Winsock, temp dir, AppData, pwsh).
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
 		"USERPROFILE=" + os.Getenv("USERPROFILE"),
 		"LOCALAPPDATA=" + os.Getenv("LOCALAPPDATA"),
 		"USERNAME=" + os.Getenv("USERNAME"),
 		"CRUST_DAEMON=1",
+	}
+	for _, key := range []string{
+		"SYSTEMROOT", "WINDIR", "APPDATA", "PROGRAMDATA",
+		"TEMP", "TMP", "COMSPEC", "PATHEXT", "HOMEDRIVE", "HOMEPATH",
+	} {
+		if v := os.Getenv(key); v != "" {
+			cmd.Env = append(cmd.Env, key+"="+v)
+		}
 	}
 	// SECURITY: LLM_API_KEY and DB_KEY are NOT propagated via env vars.
 	// The daemon reads secrets from OS keyring / file fallback directly.

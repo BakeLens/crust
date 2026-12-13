@@ -120,10 +120,13 @@ func WriteSSEEvent(w io.Writer, event SSEEvent) error {
 func ProxySSEStream(ctx context.Context, r io.Reader, w http.ResponseWriter,
 	inspect func(SSEEvent) (SSEEvent, bool)) {
 
-	events := ReadSSEEvents(ctx, r)
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	events := ReadSSEEvents(streamCtx, r)
 	for event := range events {
 		select {
-		case <-ctx.Done():
+		case <-streamCtx.Done():
 			return
 		default:
 		}

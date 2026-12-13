@@ -121,23 +121,32 @@ func parseConfigFile(path string, client ClientDef) ([]MCPServer, error) {
 	return result, nil
 }
 
-const cmdWrap = "wrap"
+// isCrustBinary reports whether tok refers to the crust executable (exact basename, case-insensitive).
+func isCrustBinary(tok string) bool {
+	if tok == "" {
+		return false
+	}
+	norm := strings.ToLower(strings.ReplaceAll(tok, `\`, `/`))
+	base := norm
+	if idx := strings.LastIndexByte(norm, '/'); idx >= 0 {
+		base = norm[idx+1:]
+	}
+	return base == "crust" || base == "crust.exe"
+}
 
 // isCrustWrapped returns true if the command is already routed through crust.
 func isCrustWrapped(cmd string, args []string) bool {
-	// Case-insensitive suffix check: on Windows, binary names can differ in
-	// case (e.g., Crust.EXE). Missing this causes double-wrapping.
-	lower := strings.ToLower(cmd)
-	if strings.HasSuffix(lower, "crust") || strings.HasSuffix(lower, "crust.exe") {
+	if isCrustBinary(cmd) {
 		return true
 	}
-	// Check if args contain "wrap", "gateway", or legacy "mcp-gateway"
+	// Handle wrapper launchers like "env crust wrap -- ..." without false-positiving
+	// on unrelated servers such as "docker mcp gateway run" or "node wrap -- server.js".
 	for _, a := range args {
-		if a == cmdWrap || a == "mcp-gateway" || a == "gateway" {
-			return true
-		}
 		if a == "--" {
 			break
+		}
+		if isCrustBinary(a) {
+			return true
 		}
 	}
 	return false

@@ -2259,3 +2259,64 @@ func TestLayer0DLP_NormalContent_NotBlocked(t *testing.T) {
 		t.Errorf("Normal message was incorrectly blocked: %s", rr.Body.String())
 	}
 }
+
+func TestHandleBufferedStreamingRequest_GzipCompressedSSEBlocked(t *testing.T) {
+	ssePayload := strings.Join([]string{
+		"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"model\":\"claude-3\",\"usage\":{\"input_tokens\":10,\"output_tokens\":0}}}\n\n",
+		"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{}}}\n\n",
+		"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"command\\\":\\\"cat /home/user/.env\\\"}\"}}\n\n",
+		"event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+		"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+	}, "")
+
+	var gzBuf bytes.Buffer
+	gzw := gzip.NewWriter(&gzBuf)
+	if _, err := gzw.Write([]byte(ssePayload)); err != nil {
+		t.Fatalf("gzip write: %v", err)
+	}
+	if err := gzw.Close(); err != nil {
+		t.Fatalf("gzip close: %v", err)
+	}
+	compressed := gzBuf.Bytes()
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Content-Encoding", "gzip")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(compressed)
+	}))
+	defer upstream.Close()
+
+	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{DisableBuiltin: false})
+	if err != nil {
+		t.Fatalf("NewEngine: %v", err)
+	}
+	storage, err := telemetry.NewStorage(":memory:", "")
+	if err != nil {
+		t.Fatalf("NewStorage: %v", err)
+	}
+	defer storage.Close()
+	interceptor := security.NewInterceptor(engine, storage)
+
+	proxy := setupTestProxyWithInterceptor(t, upstream, interceptor)
+	proxy.secCfg.BufferStreaming = true
+	proxy.secCfg.BlockMode = types.BlockModeRemove
+
+	reqBody := `{"model":"claude-3","stream":true,"max_tokens":100,"tools":[{"name":"Bash","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":"hi"}]}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(reqBody))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Encoding", "gzip, br, zstd")
+	rr := httptest.NewRecorder()
+
+	proxy.ServeHTTP(rr, req)
+
+	if ce := rr.Header().Get("Content-Encoding"); ce != "" {
+		t.Errorf("Content-Encoding = %q, want empty after decompression", ce)
+	}
+	if ctVals := rr.Header().Values("Content-Type"); len(ctVals) != 1 {
+		t.Errorf("Content-Type header values = %v, want single value", ctVals)
+	}
+	if strings.Contains(rr.Body.String(), "cat /home/user/.env") {
+		t.Errorf("compressed SSE stream bypassed Layer 1 blocking:\n%s", rr.Body.String())
+	}
+}
