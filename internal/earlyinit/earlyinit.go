@@ -45,6 +45,8 @@ func ShouldSuppress(foreground, isTTY bool) bool {
 	return foreground && !isTTY
 }
 
+const flagForeground = "--foreground"
+
 // HasForeground reports whether args contains "--foreground" before any "--".
 // Exported for testing; init() calls this with os.Args.
 func HasForeground(args []string) bool {
@@ -52,7 +54,7 @@ func HasForeground(args []string) bool {
 		return false
 	}
 	for _, arg := range args[1:] {
-		if arg == "--foreground" {
+		if arg == flagForeground {
 			return true
 		}
 		if arg == "--" {

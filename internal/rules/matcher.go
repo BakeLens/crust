@@ -9,8 +9,8 @@ import (
 
 // Matcher matches normalized paths against glob patterns
 type Matcher struct {
-	patterns []glob.Glob
-	excepts  []glob.Glob
+	patterns []*glob.Pattern
+	excepts  []*glob.Pattern
 }
 
 // NewMatcher creates a matcher from glob patterns and exceptions.
@@ -20,8 +20,8 @@ type Matcher struct {
 func NewMatcher(patterns, excepts []string) (*Matcher, error) {
 	fs := pathutil.DefaultFS()
 	m := &Matcher{
-		patterns: make([]glob.Glob, 0, len(patterns)),
-		excepts:  make([]glob.Glob, 0, len(excepts)),
+		patterns: make([]*glob.Pattern, 0, len(patterns)),
+		excepts:  make([]*glob.Pattern, 0, len(excepts)),
 	}
 
 	// Compile patterns (normalize separators + lowercase on case-insensitive filesystems)
@@ -82,7 +82,7 @@ func (m *Matcher) Match(p string) bool {
 // This ensures that *.evil.com matches sub.evil.com but not sub.sub.evil.com.
 func NewHostMatcher(patterns []string) (*Matcher, error) {
 	m := &Matcher{
-		patterns: make([]glob.Glob, 0, len(patterns)),
+		patterns: make([]*glob.Pattern, 0, len(patterns)),
 	}
 	for _, p := range patterns {
 		g, err := glob.Compile(strings.ToLower(p), '.')

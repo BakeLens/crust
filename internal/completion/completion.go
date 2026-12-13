@@ -17,6 +17,8 @@ import (
 	"github.com/posener/complete/v2/predict"
 )
 
+const flagJSON = "json"
+
 // command defines the full crust CLI completion tree.
 var command = &complete.Command{
 	Sub: map[string]*complete.Command{
@@ -39,12 +41,12 @@ var command = &complete.Command{
 			},
 		},
 		"stop":        {},
-		"status":      {Flags: map[string]complete.Predictor{"json": predict.Nothing, "live": predict.Nothing, "agents": predict.Nothing, "api-addr": predict.Nothing}},
+		"status":      {Flags: map[string]complete.Predictor{flagJSON: predict.Nothing, "live": predict.Nothing, "agents": predict.Nothing, "api-addr": predict.Nothing}},
 		"logs":        {Flags: map[string]complete.Predictor{"f": predict.Nothing, "n": predict.Nothing}},
-		"version":     {Flags: map[string]complete.Predictor{"json": predict.Nothing}},
+		"version":     {Flags: map[string]complete.Predictor{flagJSON: predict.Nothing}},
 		"add-rule":    {Args: predict.Files("*.yaml")},
 		"remove-rule": {Args: predict.Something},
-		"list-rules":  {Flags: map[string]complete.Predictor{"json": predict.Nothing, "reload": predict.Nothing, "api-addr": predict.Nothing}},
+		"list-rules":  {Flags: map[string]complete.Predictor{flagJSON: predict.Nothing, "reload": predict.Nothing, "api-addr": predict.Nothing}},
 		"lint-rules":  {Flags: map[string]complete.Predictor{"info": predict.Nothing}, Args: predict.Files("*.yaml")},
 		"doctor":      {Flags: map[string]complete.Predictor{"dry-run": predict.Nothing}},
 		"uninstall":   {},
@@ -60,7 +62,7 @@ var command = &complete.Command{
 				"disable-builtin": predict.Nothing,
 			}},
 			"discover": {Flags: map[string]complete.Predictor{
-				"json":    predict.Nothing,
+				flagJSON:  predict.Nothing,
 				"patch":   predict.Nothing,
 				"restore": predict.Nothing,
 			}},

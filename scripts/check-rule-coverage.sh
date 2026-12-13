@@ -61,7 +61,7 @@ for rule in "${RULES[@]}"; do
     unit_ok=false
 
     # Check fuzz coverage - rule name in COVERS markers
-    if echo " $FUZZ_COVERED " | grep -qF " $rule "; then
+    if grep -qF " $rule " <<< " $FUZZ_COVERED "; then
         fuzz_ok=true
     fi
 

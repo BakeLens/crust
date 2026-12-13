@@ -158,6 +158,10 @@ linters:
       - path: main\.go
         linters:
           - gocyclo
+      # Declarative command/flag lookup table — inline string literals are clearer than constants
+      - path: internal/rules/command_db\.go
+        linters:
+          - goconst
       # "api" and "types" are valid, widely-used Go package names
       - path: internal/api/
         linters:
