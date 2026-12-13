@@ -137,6 +137,8 @@ func TestLockedRulesSurviveDisableBuiltin(t *testing.T) {
 		"detect-chmod-setuid",
 		"detect-permission-tools",
 		"protect-persistence-extended",
+		"block-privileged-container",
+		"protect-python-venv",
 	}
 	unlockedNames := []string{
 		"detect-private-key-write",

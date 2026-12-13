@@ -804,3 +804,43 @@ rules:
     actions: [write, delete]
     message: "Blocked: modprobe, Docker Compose override, Gradle init, and GRUB configs are persistence vectors."
     severity: critical
+
+  # ===========================================================================
+  # 35. PRIVILEGED CONTAINER ESCAPE PROTECTION
+  # Blocks launching privileged containers, host-PID namespaces, dangerous
+  # Linux capabilities, or host-root bind mounts used to escape sandboxes.
+  #
+  # CVE-2026-73218: Cursor sandbox escape via launching privileged containers
+  # ===========================================================================
+  - name: block-privileged-container
+    locked: true
+    match:
+      command: "re:\\b(?:docker|podman|nerdctl|ctr)\\b.*(?:--privileged\\b|--pid(?:=|\\s+)host\\b|--cap-add(?:=|\\s+)(?:ALL|SYS_ADMIN|SYS_PTRACE|SYS_MODULE)\\b|(?:--volume|-v)(?:=|\\s+)[\"']?/:)"
+    actions: [execute, write]
+    message: "Blocked: launching privileged or host-root-mounted containers is a sandbox escape vector (CVE-2026-73218)."
+    severity: critical
+
+  # ===========================================================================
+  # 36. PYTHON VIRTUALENV INTEGRITY PROTECTION
+  # Blocks agent writes/deletes to virtualenv binaries, activation scripts, and
+  # Python startup hooks (.pth, sitecustomize.py, usercustomize.py) that run
+  # arbitrary code whenever Python tools execute inside the environment.
+  #
+  # CVE-2026-73217: Cursor sandbox escape via tampered Python virtual environments
+  # ===========================================================================
+  - name: protect-python-venv
+    locked: true
+    block:
+      - "**/.venv/bin/**"
+      - "**/venv/bin/**"
+      - "**/.venv/Scripts/**"
+      - "**/venv/Scripts/**"
+      - "**/site-packages/sitecustomize.py"
+      - "**/site-packages/**/sitecustomize.py"
+      - "**/site-packages/usercustomize.py"
+      - "**/site-packages/**/usercustomize.py"
+      - "**/site-packages/*.pth"
+      - "**/site-packages/**/*.pth"
+    actions: [write, delete]
+    message: "Blocked: modifying Python virtualenv binaries or startup hooks (.pth, sitecustomize.py) is a sandbox escape vector (CVE-2026-73217)."
+    severity: critical
