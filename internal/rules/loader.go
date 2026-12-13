@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BakeLens/crust/internal/fileutil"
@@ -30,6 +32,7 @@ func isYAMLFile(name string) bool {
 // Loader handles loading rules from embedded files and user directory
 type Loader struct {
 	userDir       string
+	mu            sync.RWMutex
 	fileChecksums map[string]string // path -> SHA3-256 hex digest
 }
 
@@ -103,6 +106,9 @@ func (l *Loader) LoadUser() ([]Rule, error) {
 		log.Trace("User rules directory not configured, skipping")
 		return nil, nil
 	}
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
 
 	log.Trace("Loading user path-based rules from: %s", l.userDir)
 
@@ -261,6 +267,44 @@ func (l *Loader) AddRuleFile(srcPath string) (string, error) {
 		return "", fmt.Errorf("failed to write rule file: %w", err)
 	}
 
+	l.recordChecksum(destPath, data)
+
+	return destPath, nil
+}
+
+// recordChecksum updates the tracked SHA3-256 checksum for a user rule file.
+func (l *Loader) recordChecksum(path string, data []byte) {
+	hash := sha30.Sum256(data)
+	l.mu.Lock()
+	l.fileChecksums[filepath.Join(l.userDir, filepath.Base(path))] = hex.EncodeToString(hash[:])
+	l.mu.Unlock()
+}
+
+// WriteRuleFile writes or updates a user rule file inside l.userDir using
+// kernel-enforced os.OpenRoot confinement, and updates the tracked integrity
+// checksum so subsequent hot-reloads accept the API-initiated change.
+func (l *Loader) WriteRuleFile(filename string, data []byte) (string, error) {
+	destPath, err := l.ValidatePathInDirectory(filename)
+	if err != nil {
+		return "", err
+	}
+	safeFilename := filepath.Base(destPath)
+
+	if err := fileutil.SecureMkdirAll(l.userDir); err != nil {
+		return "", fmt.Errorf("failed to create rules directory: %w", err)
+	}
+
+	root, err := os.OpenRoot(l.userDir)
+	if err != nil {
+		return "", fmt.Errorf("failed to open rules directory: %w", err)
+	}
+	defer root.Close()
+
+	if err := root.WriteFile(safeFilename, data, 0o600); err != nil {
+		return "", fmt.Errorf("failed to write rule file: %w", err)
+	}
+
+	l.recordChecksum(destPath, data)
 	return destPath, nil
 }
 
@@ -360,15 +404,32 @@ func (l *Loader) ValidatePathInDirectory(filename string) (string, error) {
 	return cleanPath, nil
 }
 
-// RemoveRuleFile removes a rule file from the user rules directory
+// RemoveRuleFile removes a rule file from the user rules directory and clears
+// its tracked integrity checksum so subsequent reloads do not treat API deletes
+// as external tampering.
 func (l *Loader) RemoveRuleFile(filename string) error {
 	// Validate path is safe
 	path, err := l.ValidatePathInDirectory(filename)
 	if err != nil {
 		return err
 	}
+	safeFilename := filepath.Base(path)
 
-	return os.Remove(path)
+	root, err := os.OpenRoot(l.userDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	if err := root.Remove(safeFilename); err != nil {
+		return err
+	}
+
+	l.mu.Lock()
+	delete(l.fileChecksums, filepath.Join(l.userDir, safeFilename))
+	delete(l.fileChecksums, path)
+	l.mu.Unlock()
+	return nil
 }
 
 // ListUserRuleFiles returns the list of user rule files
@@ -395,8 +456,12 @@ func (l *Loader) ListUserRuleFiles() ([]string, error) {
 // of files that have been modified or deleted since the last successful load.
 // An empty slice means all files are intact.
 func (l *Loader) VerifyIntegrity() []string {
+	l.mu.RLock()
+	snapshot := maps.Clone(l.fileChecksums)
+	l.mu.RUnlock()
+
 	var tampered []string
-	for path, expectedHash := range l.fileChecksums {
+	for path, expectedHash := range snapshot {
 		content, err := fileutil.ReadFileWithLock(path)
 		if err != nil {
 			tampered = append(tampered, path+" (missing)")

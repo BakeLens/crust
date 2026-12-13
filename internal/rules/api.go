@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 
 	"github.com/BakeLens/crust/internal/api"
-	"github.com/BakeLens/crust/internal/fileutil"
 )
 
 // APIHandler provides HTTP handlers for rules management.
@@ -166,20 +165,13 @@ func (h *APIHandler) HandleAddFile(w http.ResponseWriter, r *http.Request) {
 		filename += ".yaml"
 	}
 
-	destPath, err := h.engine.GetLoader().ValidatePathInDirectory(filename)
-	if err != nil {
+	if _, err := h.engine.GetLoader().ValidatePathInDirectory(filename); err != nil {
 		api.Error(w, http.StatusBadRequest, "Invalid filename")
 		return
 	}
 
-	userDir := h.engine.GetLoader().GetUserDir()
-	if err := fileutil.SecureMkdirAll(userDir); err != nil {
-		log.Error("Failed to create rules directory: %v", err)
-		api.Error(w, http.StatusInternalServerError, "Failed to create rules directory")
-		return
-	}
-
-	if err := fileutil.SecureWriteFile(destPath, body); err != nil {
+	destPath, err := h.engine.GetLoader().WriteRuleFile(filename, body)
+	if err != nil {
 		log.Error("Failed to write rule file: %v", err)
 		api.Error(w, http.StatusInternalServerError, "Failed to write rule file")
 		return

@@ -269,6 +269,10 @@ type CommandInfo struct {
 	// PowerShell uses case-insensitive flags and -Command consumes ALL
 	// remaining args (not just the next one).
 	PSInterpreter bool
+	// CaseInsensitiveFlags marks commands (such as PowerShell Verb-Noun cmdlets)
+	// whose PathFlags and SkipFlags should be matched case-insensitively regardless
+	// of whether the command itself was typed in lowercase or PascalCase.
+	CaseInsensitiveFlags bool
 }
 
 // AllOperations returns all operations for this command (primary + extra).

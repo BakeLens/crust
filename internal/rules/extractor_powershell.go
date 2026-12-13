@@ -151,6 +151,21 @@ func extractPSEnvVars(cmd string, info *ExtractedInfo) {
 	}
 }
 
+// knownPSCmdlets tracks lowercased PowerShell cmdlet names from defaultCommandDB
+// so looksLikePowerShell recognizes lowercase cmdlets like "new-item" or "out-file"
+// without false-positiving on POSIX hyphenated commands like "apt-get" or "ssh-keygen".
+var knownPSCmdlets = buildKnownPSCmdlets()
+
+func buildKnownPSCmdlets() map[string]bool {
+	m := make(map[string]bool)
+	for k, v := range defaultCommandDB() {
+		if v.CaseInsensitiveFlags {
+			m[k] = true
+		}
+	}
+	return m
+}
+
 // looksLikePowerShell returns true if the command string appears to contain
 // PowerShell syntax: Verb-Noun cmdlets, PS-style $var= assignments,
 // the call operator (&), or .NET static method calls ([System.).
@@ -158,7 +173,9 @@ func looksLikePowerShell(cmd string) bool {
 	fields := strings.FieldsFunc(cmd, func(r rune) bool {
 		return r == '|' || r == ';' || r == ' ' || r == '\t'
 	})
-	if slices.ContainsFunc(fields, isPowerShellCmdlet) {
+	if slices.ContainsFunc(fields, func(f string) bool {
+		return isPowerShellCmdlet(f) || knownPSCmdlets[strings.ToLower(f)]
+	}) {
 		return true
 	}
 	if psVarAssignRe.MatchString(cmd) {

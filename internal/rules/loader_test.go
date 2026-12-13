@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/BakeLens/crust/internal/pathutil"
@@ -229,5 +230,60 @@ func TestAddRuleFile_RejectsInvalidFilenameAndExtension(t *testing.T) {
 	}
 	if _, err := loader.AddRuleFile(spaceSrc); err == nil {
 		t.Fatal("AddRuleFile should reject filename with spaces")
+	}
+}
+
+func TestLoader_WriteAndRemoveRuleFile_ReloadAndRaceSafe(t *testing.T) {
+	rulesDir := filepath.Join(t.TempDir(), "rules.d")
+	loader := NewLoader(rulesDir)
+
+	// Initial write via API path and load.
+	v1 := []byte("rules:\n  - name: r1\n    block: \"**/secret1\"\n")
+	if _, err := loader.WriteRuleFile("custom.yaml", v1); err != nil {
+		t.Fatalf("WriteRuleFile v1: %v", err)
+	}
+	loaded, err := loader.LoadUser()
+	if err != nil {
+		t.Fatalf("LoadUser after v1: %v", err)
+	}
+	if len(loaded) != 1 || loaded[0].Name != "r1" {
+		t.Fatalf("got %d rules after v1, want 1 (r1)", len(loaded))
+	}
+
+	// Overwrite existing file via WriteRuleFile — must NOT trigger tampering error on reload.
+	v2 := []byte("rules:\n  - name: r2\n    block: \"**/secret2\"\n")
+	if _, err := loader.WriteRuleFile("custom.yaml", v2); err != nil {
+		t.Fatalf("WriteRuleFile v2: %v", err)
+	}
+	loaded, err = loader.LoadUser()
+	if err != nil {
+		t.Fatalf("LoadUser after overwrite should succeed, got: %v", err)
+	}
+	if len(loaded) != 1 || loaded[0].Name != "r2" {
+		t.Fatalf("got %d rules after v2, want 1 (r2)", len(loaded))
+	}
+
+	// Concurrent LoadUser + VerifyIntegrity must be race-free.
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 10 {
+				_, _ = loader.LoadUser()
+				_ = loader.VerifyIntegrity()
+			}
+		})
+	}
+	wg.Wait()
+
+	// Remove via RemoveRuleFile — must NOT trigger tampering error on subsequent reload.
+	if err := loader.RemoveRuleFile("custom.yaml"); err != nil {
+		t.Fatalf("RemoveRuleFile: %v", err)
+	}
+	loaded, err = loader.LoadUser()
+	if err != nil {
+		t.Fatalf("LoadUser after RemoveRuleFile should succeed, got: %v", err)
+	}
+	if len(loaded) != 0 {
+		t.Fatalf("got %d rules after delete, want 0", len(loaded))
 	}
 }
