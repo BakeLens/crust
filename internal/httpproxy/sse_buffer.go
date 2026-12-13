@@ -867,7 +867,7 @@ func (b *BufferedSSEWriter) flushFilteredOpenAIResponsesEvents(blockedIndices, r
 						if outputs, ok := respObj["output"].([]any); ok {
 							filtered := make([]any, 0, len(outputs))
 							for idx, item := range outputs {
-								if blockedIndices[idx] {
+								if _, isBlocked := blockedIndices[idx]; isBlocked {
 									continue
 								}
 								if matchResult, isReplaced := replacedIndices[idx]; isReplaced && hasShellTool {
