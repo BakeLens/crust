@@ -338,7 +338,7 @@ See [SECURITY.md](SECURITY.md) for vulnerability reporting.
 <details>
 <summary><strong>Build from Source</strong></summary>
 
-Requires Go 1.26.1+ and a C compiler (CGO is needed for SQLite).
+Requires Go 1.27.5+ and a C compiler (CGO is needed for SQLite).
 
 ```bash
 git clone https://github.com/BakeLens/crust.git

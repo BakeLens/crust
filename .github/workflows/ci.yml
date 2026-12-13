@@ -426,8 +426,8 @@ jobs:
           release: '15.0'
           usesh: true
           prepare: |
-            # FreeBSD ports ships Go 1.25 — install 1.26.1 directly to match go.mod
-            fetch -o /tmp/go.tar.gz https://dl.google.com/go/go1.26.1.freebsd-amd64.tar.gz
+            # FreeBSD ports ships an older Go — install 1.27.5 directly to match go.mod
+            fetch -o /tmp/go.tar.gz https://dl.google.com/go/go1.27.5.freebsd-amd64.tar.gz
             tar -C /usr/local -xzf /tmp/go.tar.gz
             ln -sf /usr/local/go/bin/go    /usr/local/bin/go
             ln -sf /usr/local/go/bin/gofmt /usr/local/bin/gofmt

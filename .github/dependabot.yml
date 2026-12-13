@@ -5,6 +5,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
     groups:
       actions:
         patterns: ["*"]
@@ -14,3 +18,32 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
+    groups:
+      golang-x:
+        patterns:
+          - "golang.org/x/*"
+      charmbracelet:
+        patterns:
+          - "github.com/charmbracelet/*"
+      go-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Keep Docker base images up to date
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
+    groups:
+      docker:
+        patterns: ["*"]
