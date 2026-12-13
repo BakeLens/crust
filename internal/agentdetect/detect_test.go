@@ -163,3 +163,15 @@ func TestExeNameMatchingCaseSensitive(t *testing.T) {
 		t.Errorf("expected only PID 2, got %v", matched)
 	}
 }
+
+func TestKnownAgents_ClaudeCodeAppleSiliconHomebrew(t *testing.T) {
+	for _, sig := range KnownAgents {
+		if sig.Name == "Claude Code" {
+			if !slices.Contains(sig.PathPatterns, "/opt/homebrew/bin/claude") {
+				t.Errorf("Claude Code PathPatterns = %v, missing /opt/homebrew/bin/claude for Apple Silicon Homebrew", sig.PathPatterns)
+			}
+			return
+		}
+	}
+	t.Fatal("Claude Code not found in KnownAgents")
+}

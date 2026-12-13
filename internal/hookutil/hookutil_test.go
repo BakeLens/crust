@@ -2,6 +2,9 @@ package hookutil
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -57,5 +60,51 @@ func TestFormatResponse_InvalidJSON(t *testing.T) {
 func TestFormatResponse_EmptyInput(t *testing.T) {
 	if hookJSON := FormatResponse(""); hookJSON != "" {
 		t.Errorf("expected empty for empty input, got: %s", hookJSON)
+	}
+}
+
+func TestUninstall_SharedHookGroup(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	claudeDir := filepath.Join(home, ".claude")
+	if err := os.MkdirAll(claudeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settingsPath := filepath.Join(claudeDir, "settings.json")
+
+	// A single PreToolUse hookGroup containing both a user hook and a crust hook.
+	initial := `{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {"type": "command", "command": "/usr/local/bin/my-audit-hook"},
+          {"type": "command", "command": "\"/usr/local/bin/crust\" evaluate-hook", "timeout": 5000}
+        ]
+      }
+    ]
+  }
+}
+`
+	if err := os.WriteFile(settingsPath, []byte(initial), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Uninstall(); err != nil {
+		t.Fatalf("Uninstall() error = %v", err)
+	}
+
+	after, err := os.ReadFile(settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(after), HookMarker) {
+		t.Errorf("Uninstall() left crust hook in shared hookGroup:\n%s", string(after))
+	}
+	if !strings.Contains(string(after), "/usr/local/bin/my-audit-hook") {
+		t.Errorf("Uninstall() removed user hook:\n%s", string(after))
 	}
 }

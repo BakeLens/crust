@@ -9,6 +9,7 @@ import (
 func TestCheckOrigin(t *testing.T) {
 	tests := []struct {
 		name         string
+		host         string
 		origin       string
 		referer      string
 		secFetchSite string
@@ -16,6 +17,13 @@ func TestCheckOrigin(t *testing.T) {
 	}{
 		// --- ALLOW: non-browser clients ---
 		{name: "no headers (SDK/curl)", wantErr: false},
+		{name: "localhost host header", host: "localhost:6277", wantErr: false},
+		{name: "ipv6 loopback host header", host: "[::1]:6277", wantErr: false},
+
+		// --- BLOCK: DNS rebinding via Host header (even without Origin/Referer) ---
+		{name: "dns rebinding host evil.com", host: "evil.com:6277", wantErr: true},
+		{name: "dns rebinding host nip.io", host: "127.0.0.1.nip.io:6277", wantErr: true},
+		{name: "dns rebinding same-origin GET no-referrer", host: "evil.com:6277", secFetchSite: "same-origin", wantErr: true},
 
 		// --- ALLOW: localhost origins ---
 		{name: "localhost", origin: "http://localhost:6277", wantErr: false},
@@ -60,7 +68,10 @@ func TestCheckOrigin(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/", nil)
+			req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:6277/", nil)
+			if tt.host != "" {
+				req.Host = tt.host
+			}
 			if tt.origin != "" {
 				req.Header.Set("Origin", tt.origin)
 			}

@@ -3,6 +3,7 @@ package mcpgateway
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -42,9 +43,19 @@ func buildRebindingPattern() *regexp.Regexp {
 	return regexp.MustCompile(`(?i)(?:` + wildcard + `|` + strings.Join(exactParts, "|") + `)$`)
 }
 
-// checkOrigin rejects cross-origin browser requests (CSRF protection).
+// stripHostPort extracts the hostname from a Host header (with or without port),
+// stripping IPv6 brackets when no port is present.
+func stripHostPort(hostport string) string {
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		return h
+	}
+	return strings.Trim(hostport, "[]")
+}
+
+// checkOrigin rejects cross-origin browser requests and DNS rebinding attacks.
 //
 // Policy:
+//   - Non-localhost Host header         → BLOCK (DNS rebinding, e.g. origin-less GET)
 //   - No Origin header (and no Referer) → ALLOW (non-browser: MCP SDK, curl, CLI)
 //   - Sec-Fetch-Site == "cross-site"    → BLOCK (unforgeable browser signal)
 //   - Origin is localhost               → ALLOW
@@ -55,6 +66,22 @@ func buildRebindingPattern() *regexp.Regexp {
 // This implements the MCP spec requirement: "Servers MUST validate the Origin
 // header on all incoming connections to prevent DNS rebinding attacks."
 func checkOrigin(r *http.Request) error {
+	// Validate Host header to block DNS rebinding even when browsers omit
+	// Origin/Referer (e.g. same-origin GET SSE with Referrer-Policy: no-referrer).
+	if r.Host != "" {
+		reqHost := stripHostPort(r.Host)
+		if !localhostPattern.MatchString(reqHost) {
+			if rebindingPattern.MatchString(reqHost) {
+				return fmt.Errorf(
+					"[Crust] Blocked: request Host header %q uses a DNS rebinding trick. "+
+						"Only requests to your own machine are allowed", reqHost)
+			}
+			return fmt.Errorf(
+				"[Crust] Blocked: request Host header %q is not localhost (DNS rebinding protection, see CVE-2025-66416). "+
+					"Only requests to your own machine are allowed", reqHost)
+		}
+	}
+
 	// Sec-Fetch-Site is set by the browser and cannot be spoofed by JS.
 	// If present and cross-site, block immediately.
 	if sfs := r.Header.Get("Sec-Fetch-Site"); strings.EqualFold(sfs, "cross-site") {
