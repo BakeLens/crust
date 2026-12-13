@@ -128,8 +128,8 @@ func isCrustBinary(tok string) bool {
 	}
 	norm := strings.ToLower(strings.ReplaceAll(tok, `\`, `/`))
 	base := norm
-	if idx := strings.LastIndexByte(norm, '/'); idx >= 0 {
-		base = norm[idx+1:]
+	if _, after, ok := strings.CutLast(norm, "/"); ok {
+		base = after
 	}
 	return base == "crust" || base == "crust.exe"
 }
