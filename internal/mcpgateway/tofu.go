@@ -120,6 +120,8 @@ func NewInMemoryTOFUTracker() *TOFUTracker {
 	if err != nil {
 		return nil
 	}
+	// Keep a single connection so concurrent queries share the same in-memory DB.
+	db.SetMaxOpenConns(1)
 	store := NewTOFUStore(db)
 	if err := store.InitSchema(); err != nil {
 		db.Close()

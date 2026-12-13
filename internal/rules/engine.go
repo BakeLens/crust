@@ -350,9 +350,10 @@ func (e *Engine) ReloadUserRules() error {
 	e.mu.Lock()
 	e.user = compiled
 	e.rebuildMergedLocked()
+	total := len(e.merged)
 	e.mu.Unlock()
 
-	log.Info("Loaded %d user rules, total %d active rules", len(compiled), len(e.merged))
+	log.Info("Loaded %d user rules, total %d active rules", len(compiled), total)
 
 	// Notify reload callbacks
 	e.notifyReload()

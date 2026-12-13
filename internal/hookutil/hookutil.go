@@ -146,12 +146,15 @@ func Uninstall() error {
 
 	groups := hooks["PreToolUse"]
 	var filtered []hookGroup
+	removed := false
 	for _, group := range groups {
 		var clean []hookConfig
 		for _, h := range group.Hooks {
-			if !strings.Contains(h.Command, HookMarker) {
-				clean = append(clean, h)
+			if strings.Contains(h.Command, HookMarker) {
+				removed = true
+				continue
 			}
+			clean = append(clean, h)
 		}
 		if len(clean) > 0 {
 			group.Hooks = clean
@@ -159,7 +162,7 @@ func Uninstall() error {
 		}
 	}
 
-	if len(filtered) == len(groups) {
+	if !removed {
 		return nil // nothing to remove
 	}
 

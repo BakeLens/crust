@@ -197,9 +197,9 @@ func hostPort(u *url.URL) string {
 	}
 	switch u.Scheme {
 	case "wss", schemeHTTPS:
-		return u.Hostname() + ":443"
+		return net.JoinHostPort(u.Hostname(), "443")
 	default:
-		return u.Hostname() + ":80"
+		return net.JoinHostPort(u.Hostname(), "80")
 	}
 }
 

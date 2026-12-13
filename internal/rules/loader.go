@@ -234,9 +234,18 @@ func (l *Loader) AddRuleFile(srcPath string) (string, error) {
 		return "", fmt.Errorf("failed to read source file: %w", err)
 	}
 
+	// Validate filename before copying so LoadUserRules can load it and
+	// RemoveRuleFile can safely delete it later.
+	filename, err := validateSafeFilename(filepath.Base(srcPath))
+	if err != nil {
+		return "", fmt.Errorf("invalid rule filename: %w", err)
+	}
+	if !isYAMLFile(filename) {
+		return "", fmt.Errorf("rule file must have .yaml extension: %s", filename)
+	}
+
 	// Destination path — use O_EXCL to atomically detect collisions
 	// instead of a Stat+Write TOCTOU race.
-	filename := filepath.Base(srcPath)
 	destPath := filepath.Join(l.userDir, filename)
 
 	written, err := fileutil.WriteFileExclusive(destPath, data)
@@ -324,28 +333,33 @@ func (l *Loader) ValidatePathInDirectory(filename string) (string, error) {
 		return "", fmt.Errorf("path traversal detected: %s is outside %s", cleanPath, cleanUserDir)
 	}
 
-	// If file exists, also check resolved symlinks
-	if _, err := os.Lstat(cleanPath); err == nil {
-		realPath, err := filepath.EvalSymlinks(cleanPath)
-		if err == nil {
-			absRealPath, err := filepath.Abs(realPath)
-			if err != nil {
-				return "", fmt.Errorf("failed to resolve symlink: %w", err)
+	// If file exists (including dangling symlinks), resolve symlinks and fail closed
+	// if resolution fails or points outside the rules directory.
+	if info, err := os.Lstat(cleanPath); err == nil {
+		realPath, evalErr := filepath.EvalSymlinks(cleanPath)
+		if evalErr != nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return "", fmt.Errorf("dangling or unresolvable symlink rejected: %w", evalErr)
 			}
-			// Resolve symlinks on userDir too (e.g., macOS /var → /private/var)
-			// so both sides use the same canonical base.
-			realUserDir := cleanUserDir
-			if rd, err := filepath.EvalSymlinks(cleanUserDir); err == nil {
-				if ad, err := filepath.Abs(rd); err == nil {
-					realUserDir = ad
-				}
+			return "", fmt.Errorf("failed to resolve path: %w", evalErr)
+		}
+		absRealPath, err := filepath.Abs(realPath)
+		if err != nil {
+			return "", fmt.Errorf("failed to resolve symlink: %w", err)
+		}
+		// Resolve symlinks on userDir too (e.g., macOS /var → /private/var)
+		// so both sides use the same canonical base.
+		realUserDir := cleanUserDir
+		if rd, err := filepath.EvalSymlinks(cleanUserDir); err == nil {
+			if ad, err := filepath.Abs(rd); err == nil {
+				realUserDir = ad
 			}
-			if !pathutil.HasPathPrefix(
-				pfs.Lower(pathutil.ToSlash(absRealPath)),
-				pfs.Lower(pathutil.ToSlash(realUserDir)),
-			) {
-				return "", errors.New("symlink points outside rules directory")
-			}
+		}
+		if !pathutil.HasPathPrefix(
+			pfs.Lower(pathutil.ToSlash(absRealPath)),
+			pfs.Lower(pathutil.ToSlash(realUserDir)),
+		) {
+			return "", errors.New("symlink points outside rules directory")
 		}
 	}
 

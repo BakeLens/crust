@@ -42,7 +42,8 @@ var KnownAgents = []AgentSignature{
 		PathPatterns: []string{
 			".local/bin/claude",          // Windows + Linux (self-update renames to .old.*)
 			"AppData/Roaming/npm/claude", // Windows npm global install
-			"/usr/local/bin/claude",      // macOS Homebrew
+			"/usr/local/bin/claude",      // macOS Homebrew (Intel)
+			"/opt/homebrew/bin/claude",   // macOS Homebrew (Apple Silicon)
 		},
 	},
 	{

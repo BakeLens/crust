@@ -93,7 +93,7 @@ func (g *HTTPGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // handlePost proxies a client→server JSON-RPC request.
 func (g *HTTPGateway) handlePost(w http.ResponseWriter, r *http.Request) {
-	ct := r.Header.Get("Content-Type")
+	ct := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Type")))
 	if !strings.HasPrefix(ct, "application/json") {
 		http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
 		return
@@ -349,6 +349,14 @@ func (g *HTTPGateway) proxySSEResponse(w http.ResponseWriter, r *http.Request, u
 		var msg jsonrpc.Message
 		if err := json.Unmarshal([]byte(event.Data), &msg); err != nil {
 			return event, true
+		}
+
+		// TOFU: validate initialize/tools/list response pins on SSE responses too.
+		if g.tofu != nil {
+			if block, errMsg := g.tofu.CheckResponse(&msg); block {
+				log.Warn("Blocked MCP HTTP SSE response (TOFU): %s", errMsg)
+				return event, false
+			}
 		}
 
 		result := InspectResponse(g.engine, &msg)

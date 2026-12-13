@@ -177,3 +177,57 @@ func TestValidatePathInDirectory_SymlinkTraversal(t *testing.T) {
 		t.Fatal("ValidatePathInDirectory should reject symlink pointing outside directory")
 	}
 }
+
+func TestValidatePathInDirectory_DanglingSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink test not reliable on Windows CI")
+	}
+
+	tmpDir := t.TempDir()
+	rulesDir := filepath.Join(tmpDir, "rules.d")
+	if err := os.MkdirAll(rulesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create a dangling symlink pointing to a non-existent file outside rulesDir.
+	outsideTarget := filepath.Join(tmpDir, "does-not-exist-yet.yaml")
+	dangling := filepath.Join(rulesDir, "dangling.yaml")
+	if err := os.Symlink(outsideTarget, dangling); err != nil {
+		t.Fatal(err)
+	}
+
+	loader := NewLoader(rulesDir)
+	if _, err := loader.ValidatePathInDirectory("dangling.yaml"); err == nil {
+		t.Fatal("ValidatePathInDirectory should reject dangling symlink pointing outside directory")
+	}
+}
+
+func TestAddRuleFile_RejectsInvalidFilenameAndExtension(t *testing.T) {
+	tmpDir := t.TempDir()
+	rulesDir := filepath.Join(tmpDir, "rules.d")
+	srcDir := filepath.Join(tmpDir, "src")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	ruleContent := []byte("rules:\n  - block: \"**/secret\"\n")
+	loader := NewLoader(rulesDir)
+
+	// Non-.yaml extension would be silently ignored by LoadUserRules.
+	txtSrc := filepath.Join(srcDir, "custom.txt")
+	if err := os.WriteFile(txtSrc, ruleContent, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loader.AddRuleFile(txtSrc); err == nil {
+		t.Fatal("AddRuleFile should reject non-.yaml extension")
+	}
+
+	// Filename with spaces would be undeletable by RemoveRuleFile.
+	spaceSrc := filepath.Join(srcDir, "my rules.yaml")
+	if err := os.WriteFile(spaceSrc, ruleContent, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loader.AddRuleFile(spaceSrc); err == nil {
+		t.Fatal("AddRuleFile should reject filename with spaces")
+	}
+}

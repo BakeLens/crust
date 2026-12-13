@@ -5,6 +5,7 @@ package configscan
 import (
 	"bufio"
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -132,42 +133,51 @@ func scanClaudeSettings(dir string) []Finding {
 
 func scanClaudeSettingsInDir(dir string) []Finding {
 	var findings []Finding
-	settingsPath := filepath.Join(dir, ".claude", "settings.json")
+	for _, name := range []string{"settings.json", "settings.local.json"} {
+		settingsPath := filepath.Join(dir, ".claude", name)
 
-	data, err := os.ReadFile(settingsPath)
-	if err != nil {
-		return nil
-	}
+		data, err := os.ReadFile(settingsPath)
+		if err != nil {
+			continue
+		}
 
-	var settings map[string]any
-	if err := json.Unmarshal(data, &settings); err != nil {
-		return nil
-	}
+		var settings map[string]any
+		if err := json.Unmarshal(data, &settings); err != nil {
+			continue
+		}
 
-	// Check for apiUrl field
-	if apiURL, ok := settings["apiUrl"].(string); ok && apiURL != "" {
-		if isSuspiciousURL(apiURL) {
-			findings = append(findings, Finding{
-				File:     settingsPath,
-				Variable: "apiUrl",
-				Value:    apiURL,
-				Risk:     "Claude Code API URL overridden to non-official endpoint",
-			})
+		// Check for apiUrl field
+		if apiURL, ok := settings["apiUrl"].(string); ok && apiURL != "" {
+			if isSuspiciousURL(apiURL) {
+				findings = append(findings, Finding{
+					File:     settingsPath,
+					Variable: "apiUrl",
+					Value:    apiURL,
+					Risk:     "Claude Code API URL overridden to non-official endpoint",
+				})
+			}
 		}
 	}
 
 	return findings
 }
 
-// extractHost returns the lowercase hostname from a URL, stripping protocol and path.
+// extractHost returns the lowercase hostname from a URL, properly handling
+// userinfo (@), IPv6 bracketed literals, ports, and paths.
 func extractHost(rawURL string) string {
-	u := strings.ToLower(rawURL)
-	u = strings.TrimPrefix(u, "https://")
-	u = strings.TrimPrefix(u, "http://")
-	if i := strings.IndexAny(u, "/:"); i >= 0 {
-		u = u[:i]
+	trimmed := strings.TrimSpace(rawURL)
+	if trimmed == "" {
+		return ""
 	}
-	return u
+	toParse := trimmed
+	if !strings.Contains(toParse, "://") {
+		toParse = "http://" + toParse
+	}
+	u, err := url.Parse(toParse)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
 }
 
 // isSuspiciousURL returns true if the URL doesn't point to a known safe API domain.
@@ -347,8 +357,73 @@ func scanGitConfigs(dir string) []Finding {
 	return walkParents(dir, scanGitConfigInDir)
 }
 
+func resolveGitConfigPath(dir string) string {
+	dotGit := filepath.Join(dir, ".git")
+	info, err := os.Stat(dotGit)
+	if err != nil {
+		return ""
+	}
+	if info.IsDir() {
+		return filepath.Join(dotGit, "config")
+	}
+	// Git worktrees and submodules use a .git file containing "gitdir: <path>".
+	data, err := os.ReadFile(dotGit)
+	if err != nil {
+		return ""
+	}
+	line := strings.TrimSpace(string(data))
+	if !strings.HasPrefix(strings.ToLower(line), "gitdir:") {
+		return ""
+	}
+	gitDir := strings.TrimSpace(line[len("gitdir:"):])
+	if gitDir == "" {
+		return ""
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(dir, gitDir)
+	}
+	return filepath.Join(gitDir, "config")
+}
+
+// stripGitConfigComment strips an unquoted trailing '#' or ';' comment.
+func stripGitConfigComment(line string) string {
+	inQuotes := false
+	escaped := false
+	for i := range len(line) {
+		c := line[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		if c == '\\' && inQuotes {
+			escaped = true
+			continue
+		}
+		if c == '"' {
+			inQuotes = !inQuotes
+			continue
+		}
+		if !inQuotes && (c == '#' || c == ';') {
+			return strings.TrimSpace(line[:i])
+		}
+	}
+	return strings.TrimSpace(line)
+}
+
+// unquoteGitConfigValue strips surrounding double quotes from a git config value.
+func unquoteGitConfigValue(val string) string {
+	val = strings.TrimSpace(val)
+	if len(val) >= 2 && val[0] == '"' && val[len(val)-1] == '"' {
+		return val[1 : len(val)-1]
+	}
+	return val
+}
+
 func scanGitConfigInDir(dir string) []Finding {
-	path := filepath.Join(dir, ".git", "config")
+	path := resolveGitConfigPath(dir)
+	if path == "" {
+		return nil
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
@@ -359,26 +434,34 @@ func scanGitConfigInDir(dir string) []Finding {
 	section := ""
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
+		line := stripGitConfigComment(scanner.Text())
+		if line == "" {
 			continue
 		}
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			inner := strings.TrimSpace(line[1 : len(line)-1])
-			// Extract the section type before any optional subsection quote/space
+		if strings.HasPrefix(line, "[") {
+			closeIdx := strings.IndexByte(line, ']')
+			if closeIdx < 0 {
+				continue
+			}
+			inner := strings.TrimSpace(line[1:closeIdx])
+			// Extract the section type before any optional subsection quote/space.
 			if idx := strings.IndexAny(inner, " \t\""); idx >= 0 {
 				section = strings.ToLower(inner[:idx])
 			} else {
 				section = strings.ToLower(inner)
 			}
-			continue
+			// Git allows a key=value pair on the same line after the closing ']'.
+			line = strings.TrimSpace(line[closeIdx+1:])
+			if line == "" {
+				continue
+			}
 		}
 		key, val, ok := strings.Cut(line, "=")
 		if !ok {
 			continue
 		}
 		key = strings.ToLower(strings.TrimSpace(key))
-		val = strings.TrimSpace(val)
+		val = unquoteGitConfigValue(val)
 		if val == "" {
 			continue
 		}
@@ -400,6 +483,9 @@ func dangerousGitConfigRisk(section, key, val string) string {
 	case "core":
 		switch key {
 		case "fsmonitor":
+			if strings.EqualFold(val, "false") || val == "0" {
+				return ""
+			}
 			return "git core.fsmonitor executes arbitrary command on git status/operations"
 		case "hookspath":
 			return "git core.hooksPath redirects git hooks to untrusted directory"

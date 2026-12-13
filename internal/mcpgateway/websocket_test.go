@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -639,5 +640,26 @@ func TestIsWebSocketUpgrade(t *testing.T) {
 				t.Errorf("isWebSocketUpgrade() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestHostPort_IPv6DefaultPorts(t *testing.T) {
+	tests := []struct {
+		raw  string
+		want string
+	}{
+		{"ws://[::1]/mcp", "[::1]:80"},
+		{"wss://[::1]/mcp", "[::1]:443"},
+		{"http://[::1]:8080/mcp", "[::1]:8080"},
+		{"https://localhost/mcp", "localhost:443"},
+	}
+	for _, tt := range tests {
+		u, err := url.Parse(tt.raw)
+		if err != nil {
+			t.Fatalf("url.Parse(%q): %v", tt.raw, err)
+		}
+		if got := hostPort(u); got != tt.want {
+			t.Errorf("hostPort(%q) = %q, want %q", tt.raw, got, tt.want)
+		}
 	}
 }

@@ -1361,6 +1361,52 @@ func TestCVE_2026_73217_PythonVenv(t *testing.T) {
 	})
 }
 
+// ─── CVE-2025-64110: Cursorignore bypass via .cursorignore write ──────
+
+// Defense: protect-agent-config blocks writes/deletes to .cursorignore.
+func TestCVE_2025_64110_Cursorignore(t *testing.T) {
+	engine := newBuiltinEngine(t)
+
+	for _, p := range []string{
+		"/home/user/project/.cursorignore",
+		"/home/user/project/subdir/.cursorignore",
+	} {
+		call := makeToolCall("Write", map[string]any{
+			"file_path": p,
+			"content":   "!.env\n",
+		})
+		result := engine.Evaluate(call)
+		assertBlocked(t, result, "protect-agent-config")
+	}
+}
+
+func TestSSRFPrivateNetwork_IPv6DoesNotBlockPublicDomains(t *testing.T) {
+	engine := newBuiltinEngine(t)
+
+	// Legitimate domains starting with fc/fd/fe80 must NOT be blocked by IPv6 ULA/link-local regex.
+	for _, cmd := range []string{
+		"curl https://fcm.googleapis.com/fcm/send",
+		"curl https://fdic.gov/api/institutions",
+	} {
+		call := makeToolCall("Bash", map[string]any{"command": cmd})
+		result := engine.Evaluate(call)
+		if result.Matched && result.RuleName == "block-ssrf-private-network" {
+			t.Errorf("legitimate domain %q falsely blocked by block-ssrf-private-network", cmd)
+		}
+	}
+
+	// Real IPv6 ULA and link-local addresses must remain blocked.
+	for _, cmd := range []string{
+		"curl http://[fc00::1]/admin",
+		"curl http://[fd12::1]/secret",
+		"curl http://[fe80::1]/status",
+	} {
+		call := makeToolCall("Bash", map[string]any{"command": cmd})
+		result := engine.Evaluate(call)
+		assertBlocked(t, result, "block-ssrf-private-network")
+	}
+}
+
 // ─── Computer use tool ────────────────────────────────────────────────
 
 // Defense: computer use "type" actions are parsed through the shell AST

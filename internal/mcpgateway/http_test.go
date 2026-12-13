@@ -57,7 +57,7 @@ func TestHTTPGateway_CloseStopsReaper(t *testing.T) {
 func TestHTTP_InvalidContentType(t *testing.T) {
 	// Use a dummy upstream — request never reaches it
 	gw := newGateway(t, "http://127.0.0.1:1")
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("not json"))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader("not json"))
 	req.Header.Set("Content-Type", "text/plain")
 	w := httptest.NewRecorder()
 
@@ -68,9 +68,42 @@ func TestHTTP_InvalidContentType(t *testing.T) {
 	}
 }
 
+func TestHTTP_CaseInsensitiveContentType(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}`))
+	}))
+	defer upstream.Close()
+
+	gw := newGateway(t, upstream.URL)
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
+	req.Header.Set("Content-Type", "Application/JSON; charset=utf-8")
+	w := httptest.NewRecorder()
+
+	gw.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200 for case-insensitive Content-Type", w.Code)
+	}
+}
+
+func TestHTTP_DNSRebindingHostRejected(t *testing.T) {
+	gw := newGateway(t, "http://127.0.0.1:1")
+	req := httptest.NewRequest(http.MethodGet, "http://evil.com:6277/", nil)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	w := httptest.NewRecorder()
+
+	gw.ServeHTTP(w, req)
+
+	if w.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want 403 for DNS rebinding Host header", w.Code)
+	}
+}
+
 func TestHTTP_MethodNotAllowed(t *testing.T) {
 	gw := newGateway(t, "http://127.0.0.1:1")
-	req := httptest.NewRequest(http.MethodPut, "/", nil)
+	req := httptest.NewRequest(http.MethodPut, "http://127.0.0.1/", nil)
 	w := httptest.NewRecorder()
 
 	gw.ServeHTTP(w, req)
@@ -88,7 +121,7 @@ func TestHTTP_Upstream5xx(t *testing.T) {
 
 	gw := newGateway(t, upstream.URL)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -125,7 +158,7 @@ func TestHTTP_BlockedToolCall_NeverReachesUpstream(t *testing.T) {
 
 	gw := newGateway(t, upstream.URL)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_text_file","arguments":{"path":"/app/.env"}}}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -151,7 +184,7 @@ func TestHTTP_SelfProtect_BlocksCrustDataAccess(t *testing.T) {
 
 	gw := newGateway(t, upstream.URL)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"bash","arguments":{"command":"sqlite3 ~/.crust/crust.db \"SELECT * FROM spans\""}}}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -172,7 +205,7 @@ func TestHTTP_SelfProtect_BlocksCrustDataAccess(t *testing.T) {
 func TestHTTP_CORSRejection_AtHandlerLevel(t *testing.T) {
 	gw := newGateway(t, "http://127.0.0.1:1")
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "https://evil.com")
 	w := httptest.NewRecorder()
@@ -186,7 +219,7 @@ func TestHTTP_CORSRejection_AtHandlerLevel(t *testing.T) {
 
 func TestHTTP_InvalidJSON(t *testing.T) {
 	gw := newGateway(t, "http://127.0.0.1:1")
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader("{broken json"))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader("{broken json"))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -215,7 +248,7 @@ func TestHTTP_ResourceReadBlocked_Unit(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"%s"}}`, tt.uri)
-			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 
@@ -242,7 +275,7 @@ func TestHTTP_ResponseDLP_Unit(t *testing.T) {
 
 	gw := newGateway(t, upstream.URL)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hello"}}}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -290,7 +323,7 @@ func TestHTTP_HandleGet_SSEStream(t *testing.T) {
 	defer upstream.Close()
 
 	gw := newGateway(t, upstream.URL)
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/", nil)
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set(sessionHeader, "test-session-123")
 	w := httptest.NewRecorder()
@@ -327,7 +360,7 @@ func TestHTTP_HandleGet_UpstreamError(t *testing.T) {
 	defer upstream.Close()
 
 	gw := newGateway(t, upstream.URL)
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/", nil)
 	w := httptest.NewRecorder()
 
 	gw.ServeHTTP(w, req)
@@ -360,7 +393,7 @@ func TestHTTP_HandleDelete_SessionRemoval(t *testing.T) {
 		t.Fatal("session should exist before DELETE")
 	}
 
-	req := httptest.NewRequest(http.MethodDelete, "/", nil)
+	req := httptest.NewRequest(http.MethodDelete, "http://127.0.0.1/", nil)
 	req.Header.Set(sessionHeader, "sess-to-delete")
 	w := httptest.NewRecorder()
 
@@ -386,7 +419,7 @@ func TestHTTP_HandleDelete_UpstreamError(t *testing.T) {
 	gw := newGateway(t, upstream.URL)
 	gw.sessions.Track("sess-gone")
 
-	req := httptest.NewRequest(http.MethodDelete, "/", nil)
+	req := httptest.NewRequest(http.MethodDelete, "http://127.0.0.1/", nil)
 	req.Header.Set(sessionHeader, "sess-gone")
 	w := httptest.NewRecorder()
 
@@ -428,11 +461,11 @@ func TestHTTP_CopyMCPHeaders(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			from := httptest.NewRequest(http.MethodGet, "/", nil)
+			from := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/", nil)
 			for k, v := range tt.headers {
 				from.Header.Set(k, v)
 			}
-			to := httptest.NewRequest(http.MethodGet, "/", nil)
+			to := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/", nil)
 			gw.copyMCPHeaders(from, to)
 
 			if got := to.Header.Get(sessionHeader); got != tt.wantSID {
@@ -455,7 +488,7 @@ func TestHTTP_ProxyJSONResponse_DLPBlock(t *testing.T) {
 
 	gw := newGateway(t, upstream.URL)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hello"}}}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -484,7 +517,7 @@ func TestHTTP_ProxyJSONResponse_InvalidJSON_Passthrough(t *testing.T) {
 
 	gw := newGateway(t, upstream.URL)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -516,7 +549,7 @@ func TestHTTP_ProxySSEResponse_DLPBlock(t *testing.T) {
 
 	gw := newGateway(t, upstream.URL)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hello"}}}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -549,7 +582,7 @@ func TestHTTP_AllowedPassthrough(t *testing.T) {
 
 	gw := newGateway(t, upstream.URL)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -638,7 +671,7 @@ func startRealMCPHTTP(t *testing.T) (upstreamURL string, cleanup func()) {
 // sseResponse sends a JSON-RPC message through the gateway and parses the SSE response.
 func sseResponse(t *testing.T, gw *HTTPGateway, sessionID string, body string) (*testResponse, string) {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if sessionID != "" {
@@ -686,7 +719,7 @@ func initHTTPSession(t *testing.T, gw *HTTPGateway) string {
 	}
 
 	// Send initialized notification
-	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/", strings.NewReader(
 		`{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(sessionHeader, sid)
@@ -896,7 +929,7 @@ func TestHTTPE2E_SessionDelete(t *testing.T) {
 	}
 
 	// DELETE to terminate session
-	req := httptest.NewRequest(http.MethodDelete, "/", nil)
+	req := httptest.NewRequest(http.MethodDelete, "http://127.0.0.1/", nil)
 	req.Header.Set(sessionHeader, sid)
 	w := httptest.NewRecorder()
 	gw.ServeHTTP(w, req)

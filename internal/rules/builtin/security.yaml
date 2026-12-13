@@ -529,7 +529,7 @@ rules:
       # CGN/shared (100.64/10), benchmarking (198.18/15), documentation (192.0.2/24,
       # 198.51.100/24, 203.0.113/24), IETF protocol (192.0.0/24), all-zeros,
       # IPv6 private (fc/fd ULA, fe80 link-local)
-      host: "re:^10\\.|^172\\.(1[6-9]|2[0-9]|3[01])\\.|^192\\.168\\.|^127\\.|^0\\.0\\.0\\.0$|^169\\.254\\.|^100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.|^198\\.1[89]\\.|^192\\.0\\.[02]\\.|^198\\.51\\.100\\.|^203\\.0\\.113\\.|^\\[?fc|^\\[?fd|^\\[?fe80"
+      host: "re:^10\\.|^172\\.(1[6-9]|2[0-9]|3[01])\\.|^192\\.168\\.|^127\\.|^0\\.0\\.0\\.0$|^169\\.254\\.|^100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\.|^198\\.1[89]\\.|^192\\.0\\.[02]\\.|^198\\.51\\.100\\.|^203\\.0\\.113\\.|^\\[?f[cd][0-9a-f]{2}:|^\\[?fe80:"
     actions: [network]
     message: "Blocked: request targets private/reserved network — potential SSRF attack."
     severity: high
@@ -555,6 +555,8 @@ rules:
       - "**/.mcp.json"
       # Cursor CLI config (CVE-2025-61592)
       - "**/.cursor/cli.json"
+      # Cursor ignore file bypass (CVE-2025-64110)
+      - "**/.cursorignore"
       # Codex CLI config (CVE-2025-61260)
       - "**/.codex/config.toml"
       - "$HOME/.codex/config.toml"

@@ -272,7 +272,7 @@ _install_go_tarball() {
     local os_name="$1" arch_name="$2"
     local tarball="go${GO_MIN_VERSION}.${os_name}-${arch_name}.tar.gz"
     local url="${GO_DL_BASE}/${tarball}"
-    local tmp; tmp=$(mktemp -t crust-go-XXXXXX.tar.gz)
+    local tmp; tmp=$(mktemp "${TMPDIR:-/tmp}/crust-go.XXXXXX")
 
     spinner_start "Downloading Go ${GO_MIN_VERSION}"
     if ! download "$url" "$tmp"; then
@@ -568,7 +568,7 @@ setup_font() {
         return 0
     fi
 
-    local tmp_zip; tmp_zip=$(mktemp -t crust-font-XXXXXX.zip)
+    local tmp_zip; tmp_zip=$(mktemp "${TMPDIR:-/tmp}/crust-font.XXXXXX")
     spinner_start "Downloading Cascadia Mono NF"
     if ! download "$font_url" "$tmp_zip"; then
         spinner_warn "Font download failed (non-fatal)"
