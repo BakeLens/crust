@@ -27,6 +27,11 @@ func homeJoin(elems ...string) string {
 	return filepath.Join(append([]string{home}, elems...)...)
 }
 
+const (
+	serversKeyMCP = "mcpServers"
+	urlKeyDefault = "url"
+)
+
 // knownClients lists MCP clients whose configs are scanned for auto-discovery.
 var knownClients = []ClientDef{
 	{
@@ -44,32 +49,32 @@ var knownClients = []ClientDef{
 				return homeJoin(".config", "Claude", "claude_desktop_config.json")
 			}
 		},
-		ServersKey: "mcpServers",
-		URLKeys:    []string{"url"},
+		ServersKey: serversKeyMCP,
+		URLKeys:    []string{urlKeyDefault},
 	},
 	{
 		Client:     ClientCursor,
 		ConfigPath: func() string { return homeJoin(".cursor", "mcp.json") },
-		ServersKey: "mcpServers",
-		URLKeys:    []string{"url"},
+		ServersKey: serversKeyMCP,
+		URLKeys:    []string{urlKeyDefault},
 	},
 	{
 		Client:     ClientWindsurf,
 		ConfigPath: func() string { return homeJoin(".codeium", "windsurf", "mcp_config.json") },
-		ServersKey: "mcpServers",
-		URLKeys:    []string{"url", "serverUrl"},
+		ServersKey: serversKeyMCP,
+		URLKeys:    []string{urlKeyDefault, "serverUrl"},
 	},
 	{
 		Client:     ClientClaudeCode,
 		ConfigPath: func() string { return homeJoin(".claude.json") },
-		ServersKey: "mcpServers",
-		URLKeys:    []string{"url"},
+		ServersKey: serversKeyMCP,
+		URLKeys:    []string{urlKeyDefault},
 	},
 	{
 		Client:     ClientNeovim,
 		ConfigPath: func() string { return homeJoin(".config", "mcphub", "servers.json") },
-		ServersKey: "mcpServers",
-		URLKeys:    []string{"url"},
+		ServersKey: serversKeyMCP,
+		URLKeys:    []string{urlKeyDefault},
 	},
 }
 

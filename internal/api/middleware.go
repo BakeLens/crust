@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 )
 
 // MaxBodySize is the default maximum request body size (1MB).
@@ -51,8 +52,8 @@ func Recovery(next http.Handler) http.Handler {
 
 // Chain applies middleware in order: first applied is outermost.
 func Chain(h http.Handler, mw []func(http.Handler) http.Handler) http.Handler {
-	for i := len(mw) - 1; i >= 0; i-- {
-		h = mw[i](h)
+	for _, fn := range slices.Backward(mw) {
+		h = fn(h)
 	}
 	return h
 }

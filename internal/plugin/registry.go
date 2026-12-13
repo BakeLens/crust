@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -273,9 +274,9 @@ func (r *Registry) Close() error {
 	defer r.mu.Unlock()
 
 	var errs []error
-	for i := len(r.states) - 1; i >= 0; i-- {
-		if err := r.states[i].plugin.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("plugin %q close: %w", r.states[i].name, err))
+	for _, state := range slices.Backward(r.states) {
+		if err := state.plugin.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("plugin %q close: %w", state.name, err))
 		}
 	}
 	r.states = nil

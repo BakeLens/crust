@@ -1636,7 +1636,7 @@ func TestAgent_Cursor_ConnectionHopByHop(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Connection", "keep-alive, X-Internal-Debug")
 		w.Header().Set("X-Internal-Debug", "debug-info-should-not-leak")
-		w.Header().Set("X-Request-Id", "req-123") // regular header, should pass through
+		w.Header().Set("X-Request-ID", "req-123") // regular header, should pass through
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`))
 	}))
 	defer upstream.Close()
@@ -1675,7 +1675,7 @@ func TestAgent_Cursor_ConnectionHopByHop(t *testing.T) {
 	}
 
 	// Regular headers should pass through
-	if rr.Header().Get("X-Request-Id") != "req-123" {
+	if rr.Header().Get("X-Request-ID") != "req-123" {
 		t.Error("X-Request-Id should be forwarded (not Connection-listed)")
 	}
 }

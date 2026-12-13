@@ -45,6 +45,8 @@ func ShouldSuppress(foreground, isTTY bool) bool {
 	return foreground && !isTTY
 }
 
+const flagForeground = "--foreground"
+
 // HasForeground reports whether args contains "--foreground" before any "--".
 // Exported for testing; init() calls this with os.Args.
 func HasForeground(args []string) bool {
@@ -52,7 +54,7 @@ func HasForeground(args []string) bool {
 		return false
 	}
 	for _, arg := range args[1:] {
-		if arg == "--foreground" {
+		if arg == flagForeground {
 			return true
 		}
 		if arg == "--" {
@@ -73,7 +75,7 @@ func init() {
 	// Only suppress terminal queries when stdout is not a real TTY.
 	// With a real TTY (e.g., docker run -it), bubbletea can safely query
 	// the terminal and get correct responses for background color, etc.
-	isTTY := term.IsTerminal(int(os.Stdout.Fd())) //nolint:gosec // Fd() fits int
+	isTTY := term.IsTerminal(int(os.Stdout.Fd()))
 	if ShouldSuppress(Foreground, isTTY) {
 		os.Setenv("TERM", "dumb")
 		Suppressed = true

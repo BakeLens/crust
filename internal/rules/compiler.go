@@ -15,10 +15,10 @@ import (
 type compiledMatch struct {
 	Match        Match          // original for error messages/display
 	PathRegex    *regexp.Regexp // non-nil if Match.Path starts with "re:"
-	PathGlob     glob.Glob      // non-nil if Match.Path is a glob pattern
+	PathGlob     *glob.Pattern  // non-nil if Match.Path is a glob pattern
 	CommandRegex *regexp.Regexp // non-nil if Match.Command starts with "re:"
 	HostRegex    *regexp.Regexp // non-nil if Match.Host starts with "re:"
-	HostGlob     glob.Glob      // non-nil if Match.Host is a glob pattern
+	HostGlob     *glob.Pattern  // non-nil if Match.Host is a glob pattern
 	ContentRegex *regexp.Regexp // non-nil if Match.Content starts with "re:"
 	ContentLower string         // pre-lowered Match.Content for literal match (empty if regex)
 	CommandLower string         // pre-lowered Match.Command for literal match (empty if regex)
@@ -62,7 +62,7 @@ const (
 
 // compilePattern compiles a pattern as either a regex (if "re:" prefixed) or a glob.
 // The separator is used for glob compilation (pathGlobSeparator for paths, hostGlobSeparator for hosts).
-func compilePattern(pattern string, separator rune) (*regexp.Regexp, glob.Glob, error) {
+func compilePattern(pattern string, separator rune) (*regexp.Regexp, *glob.Pattern, error) {
 	if strings.HasPrefix(pattern, "re:") {
 		re, err := compileRegex(pattern[3:])
 		return re, nil, err
@@ -73,7 +73,7 @@ func compilePattern(pattern string, separator rune) (*regexp.Regexp, glob.Glob, 
 
 // matchAnyRegexGlob returns true if any item matches the regex, glob, or literal.
 // Pass nil for unused matchers. Literal is only checked if both re and g are nil.
-func matchAnyRegexGlob(items []string, re *regexp.Regexp, g glob.Glob, literal string) bool {
+func matchAnyRegexGlob(items []string, re *regexp.Regexp, g *glob.Pattern, literal string) bool {
 	for _, item := range items {
 		if re != nil {
 			if re.MatchString(item) {

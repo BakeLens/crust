@@ -518,7 +518,7 @@ func TestPool_SlotExhaustion(t *testing.T) {
 		pool := NewPool(1, time.Minute)
 
 		blocker := make(chan struct{})
-		go pool.Run(t.Context(), func(context.Context) *Result { //nolint:unparam // must match Pool.Run signature
+		go pool.Run(t.Context(), func(context.Context) *Result {
 			<-blocker
 			return nil
 		})

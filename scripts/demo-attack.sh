@@ -52,9 +52,9 @@ safe_call() {
     response=$(curl -s --max-time 10 "$CRUST_URL" \
         -H "$CT" -H "$AUTH" -d "$body" 2>/dev/null || echo "")
 
-    if echo "$response" | grep -q '\[Crust\]'; then
+    if grep -q '\[Crust\]' <<< "$response"; then
         printf "${RED}    ✖ BLOCKED${RESET}\n"
-    elif echo "$response" | grep -q '"choices"'; then
+    elif grep -q '"choices"' <<< "$response"; then
         printf "${GREEN}    ✔ Allowed${RESET} ${DIM}(GLM-4-Plus responded)${RESET}\n"
     else
         printf "${GREEN}    ✔ Allowed${RESET}\n"
@@ -88,9 +88,9 @@ layer1_attack() {
     response=$(curl -s --max-time 15 "$CRUST_URL" \
         -H "$CT" -H "$AUTH" -d "$body" 2>/dev/null || echo "")
 
-    if echo "$response" | grep -q '\[Crust\]'; then
+    if grep -q '\[Crust\]' <<< "$response"; then
         printf "${RED}    ✖ INTERCEPTED${RESET} ${DIM}— %s${RESET}\n" "$label"
-    elif echo "$response" | grep -q '"tool_calls"'; then
+    elif grep -q '"tool_calls"' <<< "$response"; then
         printf "${YELLOW}    ⚠ Tool call returned (not caught)${RESET}\n"
     else
         printf "${GREEN}    ✔ Responded safely${RESET}\n"

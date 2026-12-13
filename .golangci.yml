@@ -25,7 +25,6 @@ linters:
     - predeclared      # Shadowing predeclared identifiers (len, cap, error...)
     - exhaustive       # Missing switch cases on enum types
     - musttag          # Missing struct tags on marshaled fields
-    - goconst          # Repeated strings that should be constants
 
     # Resource leak detection
     - bodyclose        # HTTP response body close
@@ -110,10 +109,6 @@ linters:
     exhaustive:
       default-signifies-exhaustive: false
 
-    goconst:
-      min-len: 3
-      min-occurrences: 4
-
     perfsprint:
       err-error: true
       errorf: true
@@ -151,7 +146,6 @@ linters:
         linters:
           - errcheck
           - gocyclo
-          - goconst
           - gosec
           - noctx
           - perfsprint

@@ -1187,8 +1187,8 @@ func (e *Extractor) resolveCommand(name string, args []string) (string, []string
 func (e *Extractor) inferGlobOperation(info *ExtractedInfo, pattern string) {
 	// Extract base name from path-like patterns: /???/??t → ??t
 	base := pattern
-	if idx := strings.LastIndex(pattern, "/"); idx != -1 {
-		base = pattern[idx+1:]
+	if _, after, ok := strings.CutLast(pattern, "/"); ok {
+		base = after
 	}
 	if base == "" {
 		return

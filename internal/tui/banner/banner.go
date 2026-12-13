@@ -274,7 +274,7 @@ func PrintBannerCompact() {
 // isTerminal checks if stderr is a terminal (for animation support).
 // Uses golang.org/x/term for portable detection across Linux, macOS, and Windows.
 func isTerminal() bool {
-	return term.IsTerminal(int(os.Stderr.Fd())) //nolint:gosec // Fd() fits in int on all supported platforms
+	return term.IsTerminal(int(os.Stderr.Fd()))
 }
 
 // RevealLines prints styled lines one at a time with a cascading reveal effect.

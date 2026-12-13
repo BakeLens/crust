@@ -121,6 +121,8 @@ func parseConfigFile(path string, client ClientDef) ([]MCPServer, error) {
 	return result, nil
 }
 
+const cmdWrap = "wrap"
+
 // isCrustWrapped returns true if the command is already routed through crust.
 func isCrustWrapped(cmd string, args []string) bool {
 	// Case-insensitive suffix check: on Windows, binary names can differ in
@@ -131,7 +133,7 @@ func isCrustWrapped(cmd string, args []string) bool {
 	}
 	// Check if args contain "wrap", "gateway", or legacy "mcp-gateway"
 	for _, a := range args {
-		if a == "wrap" || a == "mcp-gateway" || a == "gateway" {
+		if a == cmdWrap || a == "mcp-gateway" || a == "gateway" {
 			return true
 		}
 		if a == "--" {

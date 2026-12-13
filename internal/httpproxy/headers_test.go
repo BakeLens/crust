@@ -31,7 +31,7 @@ func TestCopyHeaders_Basic(t *testing.T) {
 	if dst.Get("Authorization") != "Bearer token" {
 		t.Error("Authorization not copied")
 	}
-	if dst.Get("X-Request-Id") != "req-123" {
+	if dst.Get("X-Request-ID") != "req-123" {
 		t.Error("X-Request-Id not copied")
 	}
 	// Multi-valued header

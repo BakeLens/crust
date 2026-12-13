@@ -554,7 +554,7 @@ func TestMatchAnyRegexGlob(t *testing.T) {
 		name    string
 		items   []string
 		re      *regexp.Regexp
-		g       glob.Glob
+		g       *glob.Pattern
 		literal string
 		want    bool
 	}{
