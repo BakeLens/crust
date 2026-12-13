@@ -1230,12 +1230,33 @@ func looksNumeric(s string) bool {
 	return true
 }
 
+// matchPathFlag reports whether arg matches a CommandInfo.PathFlags entry:
+// exact match, flag=value, legacy "key=" prefix (e.g. dd if=), or attached
+// single-letter short flag (e.g. -o~/.bashrc, -O/etc/cron.d/pwn, -T~/.ssh/id_rsa).
+func matchPathFlag(arg, flag string, foldCase bool) bool {
+	a, f := arg, flag
+	if foldCase {
+		a = strings.ToLower(a)
+		f = strings.ToLower(f)
+	}
+	if a == f {
+		return true
+	}
+	if strings.HasSuffix(f, "=") {
+		return strings.HasPrefix(a, f)
+	}
+	if strings.HasPrefix(a, f+"=") {
+		return true
+	}
+	return len(f) == 2 && f[0] == '-' && f[1] != '-' && len(a) > 2 && strings.HasPrefix(a, f)
+}
+
 // extractPathsFromArgs extracts paths from parsed command arguments using the command database.
 // cmdName is used to detect PowerShell cmdlets for case-insensitive flag matching.
 func (e *Extractor) extractPathsFromArgs(info *ExtractedInfo, cmdName string, args []string, cmdInfo CommandInfo) {
 	positionalIdx := 0
 	skipNext := false
-	psCmdlet := isPowerShellCmdlet(cmdName)
+	psCmdlet := cmdInfo.CaseInsensitiveFlags || isPowerShellCmdlet(cmdName)
 
 	for i, arg := range args {
 		if skipNext {
@@ -1244,37 +1265,41 @@ func (e *Extractor) extractPathsFromArgs(info *ExtractedInfo, cmdName string, ar
 		}
 
 		// Check if this is a flag that takes a path argument
-		isPathFlag := false
+		matchedFlag := ""
 		for _, flag := range cmdInfo.PathFlags {
-			if arg == flag || strings.HasPrefix(arg, flag) {
-				isPathFlag = true
+			if matchPathFlag(arg, flag, false) {
+				matchedFlag = flag
 				break
 			}
 		}
 		// PowerShell cmdlets: case-insensitive flag matching.
-		// Scoped to Verb-Noun commands to avoid affecting POSIX flags
+		// Scoped to PS cmdlets to avoid affecting POSIX flags
 		// like -F (cpio), -O (wget), -C (ninja) which are case-sensitive.
-		if !isPathFlag && psCmdlet {
-			argLower := strings.ToLower(arg)
+		if matchedFlag == "" && psCmdlet {
 			for _, flag := range cmdInfo.PathFlags {
-				if strings.EqualFold(arg, flag) || strings.HasPrefix(argLower, strings.ToLower(flag)) {
-					isPathFlag = true
+				if matchPathFlag(arg, flag, true) {
+					matchedFlag = flag
 					break
 				}
 			}
 		}
 
-		if isPathFlag {
-			// For flags like "-o", the next token is a path
-			// For flags like "if=/dev/zero", the path is after the "="
-			if strings.Contains(arg, "=") {
-				parts := strings.SplitN(arg, "=", 2)
-				if len(parts) == 2 && parts[1] != "" {
-					info.Paths = append(info.Paths, parts[1])
+		if matchedFlag != "" {
+			// Handle:
+			//   1. Exact flag ("-o", "--output", "-Path"): next token is the path
+			//   2. Key=value ("--output=/path", "if=/dev/zero", "-o=/path"): path after "="
+			//   3. Attached short flag ("-o~/.bashrc", "-O/etc/cron.d/pwn", "-T~/.ssh/id_rsa"): path after flag
+			if strings.EqualFold(arg, matchedFlag) && (psCmdlet || arg == matchedFlag) {
+				if i+1 < len(args) {
+					info.Paths = append(info.Paths, args[i+1])
+					skipNext = true
 				}
-			} else if i+1 < len(args) {
-				info.Paths = append(info.Paths, args[i+1])
-				skipNext = true
+			} else if _, after, ok := strings.Cut(arg, "="); ok {
+				if after != "" {
+					info.Paths = append(info.Paths, after)
+				}
+			} else if len(matchedFlag) == 2 && matchedFlag[0] == '-' && matchedFlag[1] != '-' && len(arg) > 2 {
+				info.Paths = append(info.Paths, arg[2:])
 			}
 			continue
 		}

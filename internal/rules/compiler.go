@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BakeLens/crust/internal/pathutil"
 	"github.com/gobwas/glob"
 )
 
@@ -156,9 +157,14 @@ func compileMatchPattern(m *Match) (*compiledMatch, error) {
 		}
 	}
 
-	// Compile Path (regex or glob)
+	// Compile Path (regex or glob). Normalize glob separators and case to match
+	// Normalizer.Normalize (macOS/Windows case-insensitive FS and Windows backslashes).
 	if m.Path != "" {
-		re, g, err := compilePattern(m.Path, pathGlobSeparator)
+		pathPattern := m.Path
+		if !strings.HasPrefix(pathPattern, "re:") {
+			pathPattern = pathutil.DefaultFS().Lower(pathutil.ToSlash(pathPattern))
+		}
+		re, g, err := compilePattern(pathPattern, pathGlobSeparator)
 		if err != nil {
 			return nil, fmt.Errorf("match.path %s %q: %w", patternKind(m.Path), m.Path, err)
 		}
@@ -176,9 +182,14 @@ func compileMatchPattern(m *Match) (*compiledMatch, error) {
 		cm.CommandLower = strings.ToLower(m.Command)
 	}
 
-	// Compile Host (regex or glob)
+	// Compile Host (regex or glob). DNS hostnames are case-insensitive and
+	// extracted hosts are always lowercased.
 	if m.Host != "" {
-		re, g, err := compilePattern(m.Host, hostGlobSeparator)
+		hostPattern := m.Host
+		if !strings.HasPrefix(hostPattern, "re:") {
+			hostPattern = strings.ToLower(hostPattern)
+		}
+		re, g, err := compilePattern(hostPattern, hostGlobSeparator)
 		if err != nil {
 			return nil, fmt.Errorf("match.host %s %q: %w", patternKind(m.Host), m.Host, err)
 		}

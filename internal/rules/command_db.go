@@ -370,7 +370,7 @@ func defaultCommandDB() map[string]CommandInfo {
 		// ===========================================
 		// NETWORK OPERATIONS
 		// ===========================================
-		"curl":           {Operation: OpNetwork, PathArgIndex: []int{0}, PathFlags: []string{"-o", "--output"}},
+		"curl":           {Operation: OpNetwork, PathArgIndex: []int{0}, PathFlags: []string{"-o", "--output", "-T", "--upload-file"}},
 		"wget":           {Operation: OpNetwork, PathArgIndex: []int{0}, PathFlags: []string{"-O", "--output-document", "--post-file", "--body-file"}},
 		"nc":             {Operation: OpNetwork, ExtraOps: []Operation{OpExecute}, PathArgIndex: []int{0}}, // supports -e for remote code execution
 		"nc.traditional": {Operation: OpNetwork, ExtraOps: []Operation{OpExecute}, PathArgIndex: []int{0}},
@@ -386,7 +386,7 @@ func defaultCommandDB() map[string]CommandInfo {
 		"nslookup":       {Operation: OpNetwork, PathArgIndex: []int{0}},
 		"socat":          {Operation: OpRead, PathArgIndex: []int{0, 1}},                                   // upgraded to execute/network based on address types in args
 		"ncat":           {Operation: OpNetwork, ExtraOps: []Operation{OpExecute}, PathArgIndex: []int{0}}, // --exec/--sh-exec for remote code execution
-		"aria2c":         {Operation: OpNetwork, PathArgIndex: []int{0}},
+		"aria2c":         {Operation: OpNetwork, PathArgIndex: []int{0}, PathFlags: []string{"-o", "--out", "-d", "--dir"}},
 		"http":           {Operation: OpNetwork, PathArgIndex: []int{0, 1, 2}},
 		"whois":          {Operation: OpNetwork, PathArgIndex: []int{0}},
 
@@ -648,15 +648,16 @@ func defaultCommandDB() map[string]CommandInfo {
 		"system.net.http.httpclient::getasync":       {Operation: OpNetwork, PathArgIndex: []int{0}},
 		"system.net.http.httpclient::postasync":      {Operation: OpNetwork, PathArgIndex: []int{0}},
 	}
-	// Lowercase all PS cmdlet keys (Verb-Noun → verb-noun) for case-insensitive lookup.
-	// Bash commands are already lowercase; .NET API keys are already lowercase.
+	// Lowercase all command keys for case-insensitive lookup (including
+	// PowerShell Verb-Noun cmdlets and mixed-case tools like PlistBuddy/Rscript).
+	// Mark PowerShell cmdlets so their flags remain case-insensitive even when
+	// invoked in lowercase (e.g. "new-item -itemtype file -path ~/.bashrc").
 	lc := make(map[string]CommandInfo, len(db))
 	for k, v := range db {
-		if strings.Contains(k, "-") {
-			lc[strings.ToLower(k)] = v
-		} else {
-			lc[k] = v
+		if isPowerShellCmdlet(k) {
+			v.CaseInsensitiveFlags = true
 		}
+		lc[strings.ToLower(k)] = v
 	}
 	return lc
 }

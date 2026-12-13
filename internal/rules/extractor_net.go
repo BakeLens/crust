@@ -22,8 +22,17 @@ var networkFileUploadFlags = map[string][]string{
 	"curl": {"-T", "--upload-file"},
 }
 
+// matchShortOrLongFlag reports whether arg matches flag exactly, as flag=value,
+// or (for single-letter short flags like -o, -O, -T) with an attached value (-o~/.bashrc).
+func matchShortOrLongFlag(arg, flag string) bool {
+	if arg == flag || strings.HasPrefix(arg, flag+"=") {
+		return true
+	}
+	return len(flag) == 2 && flag[0] == '-' && flag[1] != '-' && len(arg) > 2 && strings.HasPrefix(arg, flag)
+}
+
 // hasFileUploadFlag checks if a network command's arguments include a flag
-// that reads a file for upload. Handles both "--flag value" and "--flag=value".
+// that reads a file for upload. Handles "--flag value", "--flag=value", and "-Tvalue".
 func hasFileUploadFlag(cmdName string, args []string) bool {
 	flags, ok := networkFileUploadFlags[cmdName]
 	if !ok {
@@ -31,7 +40,7 @@ func hasFileUploadFlag(cmdName string, args []string) bool {
 	}
 	for _, arg := range args {
 		for _, flag := range flags {
-			if arg == flag || strings.HasPrefix(arg, flag+"=") {
+			if matchShortOrLongFlag(arg, flag) {
 				return true
 			}
 		}
@@ -57,7 +66,7 @@ func hasOutputFlag(cmdName string, args []string) bool {
 	}
 	for _, arg := range args {
 		for _, flag := range flags {
-			if arg == flag || strings.HasPrefix(arg, flag+"=") {
+			if matchShortOrLongFlag(arg, flag) {
 				return true
 			}
 		}
