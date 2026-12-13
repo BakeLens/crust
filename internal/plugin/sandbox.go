@@ -315,8 +315,7 @@ func (s *SandboxPlugin) ExecPolicy(ctx context.Context, policy InputPolicy) (*Sa
 	}
 
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			result.ExitCode = exitErr.ExitCode()
 		} else {
 			return result, fmt.Errorf("failed to run sandbox: %w", err)

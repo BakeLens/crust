@@ -136,7 +136,7 @@ func runStart(args []string) {
 		// auto-detection falls back to CapNone → plain mode. Override that
 		// here since the TTY + color profile are sufficient.
 		_, noColor := os.LookupEnv("NO_COLOR")
-		isTTY := term.IsTerminal(int(os.Stdout.Fd())) //nolint:gosec // Fd() fits int
+		isTTY := term.IsTerminal(int(os.Stdout.Fd()))
 		if !noColor && isTTY && earlyinit.OrigTERM != "" && earlyinit.OrigTERM != "dumb" {
 			tui.SetPlainMode(false)
 		}
@@ -353,7 +353,7 @@ func runDaemon(cfg *config.Config, logLevel string, disableBuiltin bool, endpoin
 	proxyPort int, listenAddr string, telemetryEnabled bool, retentionDays int, blockMode string, autoMode bool) {
 	// Enable logger colors in foreground mode when stderr is a TTY.
 	// Daemon mode (re-executed process) writes to log files — no colors.
-	if !earlyinit.Foreground || !term.IsTerminal(int(os.Stderr.Fd())) { //nolint:gosec // Fd() fits int
+	if !earlyinit.Foreground || !term.IsTerminal(int(os.Stderr.Fd())) {
 		logger.SetColored(false)
 	}
 

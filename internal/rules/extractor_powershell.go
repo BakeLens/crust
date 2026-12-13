@@ -241,8 +241,8 @@ func substitutePSVariables(cmd string) string {
 			continue
 		}
 		// Process in reverse order to preserve indices
-		for i := len(locs) - 1; i >= 0; i-- {
-			start, end := locs[i][0], locs[i][1]
+		for _, loc := range slices.Backward(locs) {
+			start, end := loc[0], loc[1]
 			// Skip if followed by optional whitespace and '=' (assignment site)
 			rest := cmd[end:]
 			trimmed := strings.TrimLeft(rest, " \t")

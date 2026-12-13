@@ -163,7 +163,7 @@ var (
 		for i := range tbl {
 			tbl[i] = -1
 		}
-		for i := 0; i < len(base58Alphabet); i++ {
+		for i := range len(base58Alphabet) {
 			tbl[base58Alphabet[i]] = int8(i)
 		}
 		return tbl
@@ -180,7 +180,7 @@ func base58CheckDecode(input string) (result []byte, version byte, err error) {
 
 	val := new(big.Int)
 	var digit big.Int
-	for i := 0; i < len(input); i++ {
+	for i := range len(input) {
 		c := input[i]
 		if c >= 128 || base58Table[c] < 0 {
 			return nil, 0, errBase58InvalidFormat

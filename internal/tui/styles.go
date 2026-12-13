@@ -36,7 +36,7 @@ func initPlainMode() {
 			return
 		}
 		// Not a terminal (piped, redirected, daemon) → plain mode
-		if !term.IsTerminal(int(os.Stdout.Fd())) { //nolint:gosec // Fd() fits in int on all supported platforms
+		if !term.IsTerminal(int(os.Stdout.Fd())) {
 			plainMu.Lock()
 			plainMode = true
 			plainMu.Unlock()

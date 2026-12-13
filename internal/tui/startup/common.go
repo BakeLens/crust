@@ -68,7 +68,7 @@ func (c *Config) ValidationErrors() []string {
 
 // readPassword reads a password from the terminal without echoing.
 func readPassword() (string, error) {
-	fd := int(os.Stdin.Fd()) //nolint:gosec // Fd() fits in int on all supported platforms
+	fd := int(os.Stdin.Fd())
 	if term.IsTerminal(fd) {
 		password, err := term.ReadPassword(fd)
 		if err != nil {

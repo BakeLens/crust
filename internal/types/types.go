@@ -7,7 +7,7 @@ import (
 )
 
 // APIType represents the LLM API format being proxied.
-type APIType int //nolint:recvcheck // UnmarshalText requires pointer receiver; all other methods use value receiver per encoding.TextMarshaler convention
+type APIType int
 
 const (
 	// APITypeOpenAICompletion is the OpenAI-compatible API format (Chat Completions).
@@ -75,7 +75,7 @@ func (t APIType) IsOpenAICompletion() bool { return t == APITypeOpenAICompletion
 func (t APIType) IsOpenAIResponses() bool { return t == APITypeOpenAIResponses }
 
 // BlockMode represents how blocked tool calls are handled in responses.
-type BlockMode int //nolint:recvcheck // UnmarshalText requires pointer receiver; all other methods use value receiver per encoding.TextMarshaler convention
+type BlockMode int
 
 const (
 	// BlockModeUnset is the zero value — no mode explicitly configured.
