@@ -393,6 +393,9 @@ func defaultCommandDB() map[string]CommandInfo {
 		// Credential/cloud tools (can expose secrets via network)
 		"git":     {Operation: OpNetwork, PathArgIndex: []int{1, 2, 3}},
 		"docker":  {Operation: OpExecute, PathArgIndex: []int{1, 2, 3}},
+		"podman":  {Operation: OpExecute, PathArgIndex: []int{1, 2, 3}},
+		"nerdctl": {Operation: OpExecute, PathArgIndex: []int{1, 2, 3}},
+		"ctr":     {Operation: OpExecute, PathArgIndex: []int{1, 2, 3}},
 		"kubectl": {Operation: OpNetwork, PathArgIndex: []int{1, 2, 3}},
 		"aws":     {Operation: OpNetwork, PathArgIndex: []int{2, 3, 4}},
 		"gcloud":  {Operation: OpNetwork, PathArgIndex: []int{2, 3, 4}},
