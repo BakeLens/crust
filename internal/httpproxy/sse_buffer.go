@@ -359,7 +359,9 @@ func (b *BufferedSSEWriter) flushFilteredEvents(blockedIndices, replacedIndices 
 }
 
 func (b *BufferedSSEWriter) flushFilteredAnthropicEvents(blockedIndices, replacedIndices map[int]rules.MatchResult, blockedCalls []security.BlockedToolCall) error {
-	// Track which content block indices to skip (block action)
+	shellToolName, hasShellTool := b.findShellTool()
+
+	// Track which content block indices to skip (block action or replace fallback without shell tool)
 	skipIndices := make(map[int]bool)
 	for idx := range blockedIndices {
 		skipIndices[idx] = true
@@ -367,8 +369,17 @@ func (b *BufferedSSEWriter) flushFilteredAnthropicEvents(blockedIndices, replace
 
 	// Track which content block indices to replace
 	replaceIndices := make(map[int]bool)
+	fallbackRemoved := false
 	for idx := range replacedIndices {
-		replaceIndices[idx] = true
+		if hasShellTool {
+			replaceIndices[idx] = true
+		} else {
+			skipIndices[idx] = true
+			fallbackRemoved = true
+			if tc := b.toolCalls[idx]; tc != nil {
+				log.Warn("[BUFFERED] Replace mode: no shell tool available, falling back to remove for tool '%s'", tc.Name)
+			}
+		}
 	}
 
 	warningInjected := false
@@ -425,15 +436,6 @@ func (b *BufferedSSEWriter) flushFilteredAnthropicEvents(blockedIndices, replace
 				continue
 			}
 
-			// Find a shell tool (Bash, shell, execute, etc.)
-			shellToolName, hasShellTool := b.findShellTool()
-
-			// If no shell tool available, fall back to remove mode (skip this event)
-			if !hasShellTool {
-				log.Warn("[BUFFERED] Replace mode: no shell tool available, falling back to remove for tool '%s'", tc.Name)
-				continue
-			}
-
 			// Handle content_block_start
 			if bytes.Contains(event.Data, []byte(`"`+sseContentBlockStart+`"`)) && !replacedStartSent[eventIndex] {
 				replacedStartSent[eventIndex] = true
@@ -476,10 +478,9 @@ func (b *BufferedSSEWriter) flushFilteredAnthropicEvents(blockedIndices, replace
 			}
 		}
 
-		// Inject warning before message_stop (for both remove and replace modes if not already sent via text block)
+		// Inject warning before message_stop (for remove mode and replace-without-shell fallback)
 		if !warningInjected && bytes.Contains(event.Data, []byte(`"`+sseMessageStop+`"`)) {
-			// Only inject for remove mode; replace mode already has text blocks
-			if len(blockedIndices) > 0 {
+			if len(blockedIndices) > 0 || fallbackRemoved {
 				if err := b.injectWarning(blockedCalls); err != nil {
 					log.Warn("Failed to inject warning: %v", err)
 				}

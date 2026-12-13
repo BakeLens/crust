@@ -2,12 +2,14 @@ package httpproxy
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httputil"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/BakeLens/crust/internal/proxyutil"
@@ -95,6 +97,12 @@ func (p *Proxy) handleStreamingRequest(ctx *RequestContext) {
 // Headers are not written to the client until buffering completes, so that on buffer overflow we can
 // fall back to a non-streaming retry (option 3) without having committed to SSE framing.
 func (p *Proxy) handleBufferedStreamingRequest(ctx *RequestContext, secCfg security.InterceptionConfig) {
+	// Negotiate only encodings we can transparently decompress for Layer 1
+	// SSE inspection (prevents compressed br/zstd streams from bypassing parsing).
+	if ctx.UpstreamReq.Header.Get("Accept-Encoding") != "" {
+		ctx.UpstreamReq.Header.Set("Accept-Encoding", encodingGzip)
+	}
+
 	// Make the upstream request
 	resp, err := p.doRequest(ctx.UpstreamReq)
 	if err != nil {
@@ -129,6 +137,21 @@ func (p *Proxy) handleBufferedStreamingRequest(ctx *RequestContext, secCfg secur
 	// buffering finishes so we can switch to non-streaming format on overflow.
 	savedStatus := resp.StatusCode
 	savedHeaders := resp.Header.Clone()
+	// Buffered flush may modify/remove events, so upstream Content-Length is invalid.
+	savedHeaders.Del("Content-Length")
+
+	// Decompress gzip SSE streams before event framing so Layer 1 inspects plaintext.
+	var bodyReader io.Reader = resp.Body
+	if strings.EqualFold(resp.Header.Get("Content-Encoding"), encodingGzip) {
+		gzReader, gzErr := gzip.NewReader(resp.Body)
+		if gzErr != nil {
+			log.Warn("Failed to create gzip reader for SSE stream: %v", gzErr)
+		} else {
+			defer gzReader.Close()
+			bodyReader = gzReader
+			savedHeaders.Del("Content-Encoding")
+		}
+	}
 
 	// Create buffered SSE writer with available tools.
 	timeout := time.Duration(secCfg.BufferTimeout) * time.Second
@@ -154,7 +177,7 @@ func (p *Proxy) handleBufferedStreamingRequest(ctx *RequestContext, secCfg secur
 
 readLoop:
 	for {
-		n, readErr := resp.Body.Read(buf)
+		n, readErr := bodyReader.Read(buf)
 		if n > 0 {
 			reader.Write(buf[:n])
 
@@ -252,6 +275,11 @@ readLoop:
 	}
 
 	// Now safe to commit headers to the client and stream evaluated events.
+	// Clear the default Content-Type set eagerly in NewBufferedSSEWriter before
+	// copying upstream headers to avoid duplicate Content-Type headers.
+	if savedHeaders.Get("Content-Type") != "" {
+		ctx.Writer.Header().Del("Content-Type")
+	}
 	copyHeaders(ctx.Writer.Header(), savedHeaders)
 	ctx.Writer.WriteHeader(savedStatus)
 	if err := buffer.FlushModified(interceptor, secCfg.BlockMode); err != nil {
@@ -309,6 +337,9 @@ func (p *Proxy) retryAsNonStreaming(ctx *RequestContext) (responseBody json.RawM
 	rawBody, inputTokens, outputTokens, toolCalls = processNonStreamingResponse(resp, ctx.APIType, ctx.TraceID, ctx.SessionID, ctx.Model, p.interceptor, p.secCfg)
 	responseBody = rawBody
 
+	// Clear SSE Content-Type set eagerly in NewBufferedSSEWriter so the
+	// non-streaming fallback response has a clean single Content-Type header.
+	ctx.Writer.Header().Del("Content-Type")
 	copyHeaders(ctx.Writer.Header(), resp.Header)
 	ctx.Writer.Header().Set("Content-Length", strconv.Itoa(len(rawBody)))
 	ctx.Writer.WriteHeader(statusCode)

@@ -337,7 +337,7 @@ ensure_go() {
             # snap usually has a current release; apt/dnf ship outdated versions
             elif command -v snap &>/dev/null; then
                 spinner_start "Installing Go via snap"
-                if snap install go --classic >/dev/null 2>&1; then
+                if sudo snap install go --classic >/dev/null 2>&1; then
                     export PATH="/snap/bin:${PATH}"
                     if _go_version_ok; then
                         spinner_ok "Go $(_go_current_version) installed via snap"
@@ -509,15 +509,12 @@ build_go_binary() {
     else
         spinner_start "Building Crust"
     fi
-    (
-        set -e
+    if (
         cd "$src_dir"
         go fix ./... >/dev/null 2>&1 || true
         # shellcheck disable=SC2086
         go build ${tags_flag} -ldflags "-X main.Version=${version#v}" -o crust .
-    )
-    # shellcheck disable=SC2181
-    if [ $? -eq 0 ]; then
+    ); then
         spinner_ok "Build complete"
     else
         spinner_fail "Build failed"

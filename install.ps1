@@ -197,9 +197,8 @@ function Install-GoLang {
         Write-Warn "winget install failed — trying direct download"
     }
 
-    # Direct download of Go MSI from go.dev
-    $cpuArch = (Get-WmiObject Win32_Processor -ErrorAction SilentlyContinue).Architecture
-    $arch = if ($cpuArch -eq 12) { "arm64" } else { "amd64" }
+    # Direct download of Go MSI from go.dev (works on both Windows PowerShell 5.1 and PowerShell 7+)
+    $arch = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [System.Runtime.InteropServices.Architecture]::Arm64) { "arm64" } else { "amd64" }
     $msiUrl = "https://dl.google.com/go/go${GoMinVer}.windows-${arch}.msi"
     $tmpMsi = Join-Path ([IO.Path]::GetTempPath()) "crust-go-$(Get-Random).msi"
 
@@ -444,7 +443,7 @@ try {
     if ($NoTUI) { $buildArgs = @("build", "-tags", "notui") + $buildArgs[1..($buildArgs.Count-1)] }
     Push-Location $TmpDir
     try {
-        $null = & go fix ./... 2>&1
+        try { $null = & go fix ./... 2>&1 } catch {}
         Write-Running "Building Crust"
         & go @buildArgs
         if ($LASTEXITCODE -ne 0) { Write-Fail "Build failed" }
