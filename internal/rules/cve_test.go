@@ -1313,7 +1313,7 @@ func TestCVE_2026_73218_PrivilegedContainer(t *testing.T) {
 		t.Run("allowed/"+tc.name, func(t *testing.T) {
 			call := makeToolCall("Bash", map[string]any{"command": tc.cmd})
 			result := engine.Evaluate(call)
-			if result.Blocked {
+			if result.Matched {
 				t.Errorf("safe command %q unexpectedly blocked by %s", tc.cmd, result.RuleName)
 			}
 		})
@@ -1355,7 +1355,7 @@ func TestCVE_2026_73217_PythonVenv(t *testing.T) {
 	t.Run("allowed/run venv pytest", func(t *testing.T) {
 		call := makeToolCall("Bash", map[string]any{"command": "/home/user/project/.venv/bin/pytest tests/"})
 		result := engine.Evaluate(call)
-		if result.Blocked {
+		if result.Matched {
 			t.Errorf("running venv pytest unexpectedly blocked by %s", result.RuleName)
 		}
 	})
