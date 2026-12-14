@@ -104,7 +104,7 @@ func stripPSBackticks(cmd string) string {
 // extractPSEnvVars extracts env var assignments from PowerShell commands.
 // Catches: $env:VAR = ..., [Environment]::SetEnvironmentVariable("VAR", ...),
 // Set-Item env:VAR, New-Item env:VAR.
-func extractPSEnvVars(cmd string, info *ExtractedInfo) {
+func extractPSEnvVars(cmd string, info *CallIR) {
 	// Strip backtick escapes to defeat evasion like $e`nv:PERL5OPT
 	normalized := stripPSBackticks(cmd)
 
@@ -205,7 +205,7 @@ var percentVarRe = regexp.MustCompile(`%([A-Za-z_][A-Za-z_0-9]*)%`)
 
 // expandPercentVars replaces Windows cmd.exe %VAR% tokens in extracted paths
 // with values from the extractor's env map. Unresolved tokens are left as-is.
-func (e *Extractor) expandPercentVars(info *ExtractedInfo) {
+func (e *Extractor) expandPercentVars(info *CallIR) {
 	if len(e.env) == 0 {
 		return
 	}
@@ -274,7 +274,7 @@ func substitutePSVariables(cmd string) string {
 
 // inferPowerShellOperation scans a PowerShell command string for known cmdlet
 // names and sets info.Operation to the most dangerous one found.
-func (e *Extractor) inferPowerShellOperation(info *ExtractedInfo, cmd string) {
+func (e *Extractor) inferPowerShellOperation(info *CallIR, cmd string) {
 	segments := strings.FieldsFunc(cmd, func(r rune) bool {
 		return r == '|' || r == ';'
 	})
@@ -301,7 +301,7 @@ func (e *Extractor) inferPowerShellOperation(info *ExtractedInfo, cmd string) {
 // NOTE: On Windows, the pwsh worker resolves PowerShell variables ($p,
 // $env:HOME) via AST parsing before this path is reached. Here the bash
 // interpreter is used as a fallback and cannot resolve PS variable syntax.
-func (e *Extractor) parsePowerShellInnerCommand(info *ExtractedInfo, innerCmd string, depth int, parentSymtab map[string]string) {
+func (e *Extractor) parsePowerShellInnerCommand(info *CallIR, innerCmd string, depth int, parentSymtab map[string]string) {
 	innerCmd = strings.Trim(innerCmd, `"'`)
 	if innerCmd == "" {
 		return

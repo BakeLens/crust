@@ -1,6 +1,6 @@
 # Shell Command Parsing Workflow
 
-Shell analysis runs during **step 3** of the [rule evaluation pipeline](how-it-works.md#architecture). [`extractBashCommand`](../internal/rules/extractor_shell.go) builds a command string for matching and extracts operations, paths, hosts and environment changes.
+Shell analysis runs during **step 3** of the [rule evaluation pipeline](how-it-works.md#rule-evaluation). [`extractBashCommand`](../internal/rules/extractor_shell.go) builds a command string for matching and extracts operations, paths, hosts and environment changes.
 
 ## Pipeline
 
@@ -32,7 +32,7 @@ A substitution marks the relevant command for additional checks. That marker alo
 
 | Type | Purpose |
 |------|---------|
-| `ExtractedInfo` | Output: paths, hosts, operation, command string, evasion flags |
+| [`CallIR`](../internal/rules/call_ir.go) | Intermediate representation shared by extraction, validation, rule matching and the optional post-check |
 | `parsedCommand` | Intermediate: single command with name, args, redirect paths, subst flag |
 | `CommandInfo` | Config: maps command names to operations, path argument positions, and interpreter code flags (`CodeFlag`) |
 

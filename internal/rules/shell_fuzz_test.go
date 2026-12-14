@@ -8,7 +8,7 @@ import (
 )
 
 // TestShellFuzz_NoCrash ensures the extractor never panics on any input.
-// Every test case must produce a valid ExtractedInfo without crashing.
+// Every test case must produce a valid CallIR without crashing.
 func TestShellFuzz_NoCrash(t *testing.T) {
 	ext := NewExtractor()
 

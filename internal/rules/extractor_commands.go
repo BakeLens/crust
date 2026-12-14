@@ -5,7 +5,7 @@ import "strings"
 // applyCommandSpecificExtraction handles command-specific argument analysis
 // that cannot be expressed in the static commandDB. Called from
 // extractFromParsedCommandsDepth after the generic path/host extraction.
-func (e *Extractor) applyCommandSpecificExtraction(info *ExtractedInfo, cmdName string, args []string) {
+func (e *Extractor) applyCommandSpecificExtraction(info *CallIR, cmdName string, args []string) {
 	switch cmdName {
 	case "scp", "rsync":
 		extractScpRsyncHosts(info, args)
@@ -20,7 +20,7 @@ func (e *Extractor) applyCommandSpecificExtraction(info *ExtractedInfo, cmdName 
 
 // extractScpRsyncHosts extracts hostnames from scp/rsync's user@host:path format.
 // Standard extractHosts() misses these because they lack a URL scheme.
-func extractScpRsyncHosts(info *ExtractedInfo, args []string) {
+func extractScpRsyncHosts(info *CallIR, args []string) {
 	for _, arg := range args {
 		if host := extractScpHost(arg); host != "" {
 			info.Hosts = append(info.Hosts, host)
@@ -37,7 +37,7 @@ func extractScpRsyncHosts(info *ExtractedInfo, args []string) {
 //   - UNIX/ABSTRACT:path           → OpNetwork + socket path extraction
 //   - EXEC/SYSTEM:cmd              → OpExecute
 //   - OPEN/CREATE:path             → path extraction (OpRead already default)
-func extractSocatAddresses(info *ExtractedInfo, args []string) {
+func extractSocatAddresses(info *CallIR, args []string) {
 	for _, arg := range args {
 		if host := extractSocatHost(arg); host != "" {
 			info.Hosts = append(info.Hosts, host)
@@ -66,7 +66,7 @@ func extractSocatAddresses(info *ExtractedInfo, args []string) {
 
 // extractTarMode detects tar archive-creation mode (-c/--create) and upgrades
 // the operation to OpWrite. Without this, "tar -czf out.tar.gz dir/" stays OpRead.
-func extractTarMode(info *ExtractedInfo, args []string) {
+func extractTarMode(info *CallIR, args []string) {
 	for _, arg := range args {
 		if arg == "--create" {
 			info.addOperation(OpWrite)
@@ -81,7 +81,7 @@ func extractTarMode(info *ExtractedInfo, args []string) {
 
 // extractSedInPlace detects sed in-place editing (-i, -i.bak, --in-place) and
 // upgrades the operation to OpWrite. Without this, sed reads but never writes.
-func extractSedInPlace(info *ExtractedInfo, args []string) {
+func extractSedInPlace(info *CallIR, args []string) {
 	for _, arg := range args {
 		if arg == "--in-place" || (strings.HasPrefix(arg, "-i") && !strings.HasPrefix(arg, "--")) {
 			info.addOperation(OpWrite)

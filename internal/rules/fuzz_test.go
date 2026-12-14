@@ -290,7 +290,7 @@ func FuzzExtractBashCommand(f *testing.F) {
 
 	f.Fuzz(func(t *testing.T, cmd string) {
 		extractor := NewExtractor()
-		info := ExtractedInfo{
+		info := CallIR{
 			RawArgs: map[string]any{"command": cmd},
 		}
 		info.Content = cmd
