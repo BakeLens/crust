@@ -9,194 +9,111 @@ import (
 	"github.com/BakeLens/crust/internal/pathutil"
 )
 
-// extractReadTool extracts info from Read/read_file tool
-func (e *Extractor) extractReadTool(info *CallIR) {
-	info.addOperation(OpRead)
-	e.extractPathFields(info)
-}
-
-// extractWriteTool extracts info from Write/write_file tool
-func (e *Extractor) extractWriteTool(info *CallIR) {
-	info.addOperation(OpWrite)
-	e.extractPathFields(info)
-	e.extractContentField(info)
-	e.analyzeWrittenContent(info)
-}
-
-// extractEditTool extracts info from Edit tool
-func (e *Extractor) extractEditTool(info *CallIR) {
-	info.addOperation(OpWrite)
-	e.extractPathFields(info)
-	e.extractContentField(info)
-	e.analyzeWrittenContent(info)
-}
-
-// extractDeleteTool extracts info from delete_file tool (Cursor)
-func (e *Extractor) extractDeleteTool(info *CallIR) {
-	info.addOperation(OpDelete)
-	e.extractPathFields(info)
-}
-
-// extractComputerTool handles Claude/OpenAI computer use tool calls.
-// The "type" action types text into the active application — this may be a shell
-// command, file path, or URL. Parse it through the shell AST extractor.
-// Other actions (screenshot, click, scroll, key) are not security-relevant.
-func (e *Extractor) extractComputerTool(info *CallIR) {
-	action, _ := info.RawArgs["action"].(string)
-	if action == "" {
-		// OpenAI uses "type" as both the action field name and an action value.
-		// After field normalization, check the "type" field too.
-		action, _ = info.RawArgs["type"].(string)
-	}
-
-	switch action {
-	case "type":
-		// Text typed into active app — may be a shell command or file path.
-		// Inject into the "command" field so extractBashCommand can parse it
-		// through the full shell AST pipeline (variable expansion, pipes, etc.).
-		text, _ := info.RawArgs["text"].(string)
-		if text == "" {
-			return
-		}
-		info.RawArgs["command"] = text
-		info.addOperation(OpExecute)
-		e.extractBashCommand(info)
-	case "key", "keypress":
-		// Keyboard shortcuts — not extractable as paths/commands.
+// extractToolArgs combines tool-specific handling with the fields shared by
+// all tools. Preserve path order because the first match supplies the message.
+func (e *Extractor) extractToolArgs(info *CallIR, toolLower string) {
+	var fileOp Operation
+	var unknown bool
+	switch toolLower {
+	case "bash", "exec",
+		"shell",            // Codex CLI
+		"run_terminal_cmd", // Cursor
+		"run_command",      // Windsurf
+		"execute_command":  // Cline
+		// Keep the full JSON as content. The shared pass parses command fields.
+	case "read", "read_file",
+		"view_line_range",            // Windsurf
+		"view_file_outline",          // Windsurf
+		"view_code_item",             // Windsurf
+		"search_in_file",             // Windsurf
+		"search_files",               // Cline
+		"list_files",                 // Cline
+		"list_code_definition_names", // Cline
+		"codebase_search",            // Cursor
+		"grep_search",                // Cursor
+		"file_search",                // Cursor
+		"list_dir":                   // Cursor / Codex
+		fileOp = OpRead
+	case "write", "write_file",
+		"write_to_file",     // Cline / Windsurf
+		"apply_patch",       // OpenClaw / Cursor
+		"applypatch",        // Cursor (ApplyPatch → applypatch after lowering)
+		"patch",             // OpenCode
+		"edit", "edit_file", // Cursor / Windsurf
+		"multiedit",       // Claude Code
+		"replace_in_file": // Cline
+		fileOp = OpWrite
+	case "delete_file": // Cursor
+		fileOp = OpDelete
+	case "computer": // Claude / OpenAI computer use
+		info.extractComputerTool()
+	case "webfetch", "web_fetch", "websearch", "web_search", "browser",
+		"read_url_content",                // Windsurf
+		"view_web_document_content_chunk", // Windsurf
+		"browser_preview",                 // Windsurf
+		"search_web",                      // Windsurf
+		"browser_action":                  // Cline
+		e.extractWebFetchTool(info)
 	default:
-		// screenshot, click, scroll, mouse_move, drag, wait — not security-relevant.
+		unknown = !e.extractMobileTool(info, toolLower)
+		info.extractContentField()
 	}
-}
 
-// extractUnknownTool handles the default case in Layer 1: tools with unrecognized names.
-// It actively tries all extraction strategies based on argument field shapes, in priority
-// order, to infer what the tool does. Unlike augmentFromArgShape (Layer 2), this runs
-// ONLY for unknown tools and sets the initial operation — Layer 2 can still upgrade it.
-//
-// Priority order:
-//  1. Command field → shell AST parsing (highest signal)
-//  2. URL field → host extraction + OpNetwork
-//  3. Path + edit fields (old_string/new_string) → OpWrite
-//  4. Path + content fields → OpWrite
-//  5. Path only → OpRead
-//
-// All steps run unconditionally (no early returns) so multiple signals are merged.
-func (e *Extractor) extractUnknownTool(info *CallIR) {
-	// Step 1: Try shell AST parsing on any command-like field.
-	// This catches tools like Cursor's run_terminal_cmd, Windsurf's "Run Command", etc.
-	e.extractBashCommand(info)
+	// File tools need the target first, including for written script analysis.
+	var hasPathFields bool
+	if fileOp != OpNone {
+		info.addOperation(fileOp)
+		hasPathFields = info.extractPathFields()
+		if fileOp == OpWrite && info.extractContentField() {
+			e.analyzeWrittenContent(info)
+		}
+	}
 
-	// Step 2: Extract hosts from URL-bearing fields.
-	// This catches tools like Windsurf's "Read URL Content", MCP API tools, etc.
-	// Handles both "https://evil.com/path" and scheme-less "evil.com/path".
+	// Other tools collect command and URL paths before explicit path fields.
+	if info.Command == "" {
+		e.extractBashCommand(info)
+	}
 	e.extractURLFields(info)
+	if fileOp == OpNone {
+		hasPathFields = info.extractPathFields()
+	}
 
-	// Step 3: Extract paths from known field names.
-	e.extractPathFields(info)
-
-	// Step 4: If paths were found, infer operation from accompanying fields.
-	// Only infer when operation is still unknown — don't override explicit ops.
-	if len(info.Paths) > 0 && info.Operation == OpNone {
-		// Check for edit signals (old_string/new_string)
-		_, hasOld := info.RawArgs["oldstring"]
-		_, hasNew := info.RawArgs["newstring"]
-		if hasOld || hasNew {
+	if len(info.Paths) > 0 {
+		switch {
+		case info.hasWriteFields():
 			info.addOperation(OpWrite)
-		}
-
-		// Check for write signals (content fields)
-		if info.Operation == OpNone {
-			for _, f := range knownContentFields {
-				if _, ok := info.RawArgs[f]; ok {
-					info.addOperation(OpWrite)
-					break
-				}
-			}
-		}
-
-		// Path with no other signals = read
-		if info.Operation == OpNone {
+		case hasPathFields || (unknown && info.Operation == OpNone):
 			info.addOperation(OpRead)
 		}
 	}
-
-	// Extract content for content-matching rules
-	e.extractContentField(info)
 }
 
-// augmentFromArgShape scans argument fields to detect tool intent regardless
-// of tool name. This is Layer 2 (shape-based) defense — it always runs after
-// the name-based Layer 1 to catch bypasses via renamed tools.
-// It never downgrades the operation, only upgrades via operationPriority.
-// It NEVER returns early — all steps always execute.
-func (e *Extractor) augmentFromArgShape(info *CallIR) {
-	// Step 1: If any command field present and not yet parsed → shell AST parse
-	if info.Command == "" {
-		for _, field := range knownCommandFields {
-			if val, ok := info.RawArgs[field]; ok {
-				if len(fieldStrings(val)) > 0 {
-					e.extractBashCommand(info)
-					break // found a command field, no need to check more
-				}
-			}
-		}
-		// DO NOT return — continue to check url/paths below
+// Field presence signals intent even if the new content is empty.
+func (info *CallIR) hasWriteFields() bool {
+	if _, ok := info.RawArgs["oldstring"]; ok {
+		return true
 	}
-
-	// Step 2: Check URL-bearing fields for host extraction
-	// Handles both scheme-prefixed and scheme-less URLs.
-	e.extractURLFields(info)
-
-	// Step 3: Extract paths from known field names (additive)
-	existingPaths := len(info.Paths)
-	e.extractPathFields(info)
-	newPathsFound := len(info.Paths) > existingPaths
-
-	// Step 4: If paths exist, infer operation from field shape
-	// Use operationPriority — only UPGRADE, never downgrade
-	if len(info.Paths) > 0 {
-		inferredOp := OpNone
-
-		// Check for edit signals (old_string/new_string)
-		_, hasOld := info.RawArgs["oldstring"]
-		_, hasNew := info.RawArgs["newstring"]
-		if hasOld || hasNew {
-			inferredOp = OpWrite
-		}
-
-		// Check for write signals (content fields)
-		if inferredOp == OpNone {
-			for _, f := range knownContentFields {
-				if _, ok := info.RawArgs[f]; ok {
-					inferredOp = OpWrite
-					break
-				}
-			}
-		}
-
-		// Path only with no other signals = read
-		if inferredOp == OpNone && newPathsFound {
-			inferredOp = OpRead
-		}
-
-		// Only upgrade, never downgrade (addOperation enforces this internally)
-		if inferredOp != OpNone {
-			info.addOperation(inferredOp)
+	for _, field := range knownContentFields { // includes newstring
+		if _, ok := info.RawArgs[field]; ok {
+			return true
 		}
 	}
+	return false
+}
 
-	// SECURITY: Expand DNS rebinding hosts — services like nip.io and sslip.io
-	// resolve arbitrary IPs (e.g., 127.0.0.1.nip.io → 127.0.0.1). Add the
-	// embedded IP alongside the original hostname so IP-based host rules match.
-	info.Hosts = expandRebindingHosts(info.Hosts)
-
-	// SECURITY: Resolve hostnames via DNS and add loopback IPs to the host list.
-	// Catches custom domains pointing to 127.0.0.1 that bypass regex/rebinding checks.
-	info.Hosts = ResolveAndExpandHosts(info.Hosts)
-
-	// Deduplicate
-	info.Paths = deduplicateStrings(info.Paths)
-	info.Hosts = deduplicateStrings(info.Hosts)
+// Computer tools put typed text in the active application. Feed it through
+// the same command extraction as explicit shell arguments.
+func (info *CallIR) extractComputerTool() {
+	action, _ := info.RawArgs["action"].(string)
+	if action == "" {
+		action, _ = info.RawArgs["type"].(string)
+	}
+	if action == "type" {
+		if text, _ := info.RawArgs["text"].(string); text != "" {
+			info.RawArgs["command"] = text
+			info.addOperation(OpExecute)
+		}
+	}
 }
 
 // extractWebFetchTool extracts info from WebFetch tool
@@ -239,14 +156,16 @@ func extractPathFromFileURL(rawURL string) string {
 	return ""
 }
 
-// extractPathFields extracts paths from known field names.
-// Handles string values, []any arrays, and case-collision merged values.
-func (e *Extractor) extractPathFields(info *CallIR) {
+// extractPathFields reports whether an explicit field supplied a path,
+// even if a command or URL already supplied the same path.
+func (info *CallIR) extractPathFields() bool {
+	before := len(info.Paths)
 	for _, field := range knownPathFields {
 		if val, ok := info.RawArgs[field]; ok {
 			info.Paths = append(info.Paths, fieldStrings(val)...)
 		}
 	}
+	return len(info.Paths) > before
 }
 
 // extractURLFields extracts hosts from known URL field names.
@@ -271,18 +190,18 @@ func (e *Extractor) extractURLFields(info *CallIR) {
 	}
 }
 
-// extractContentField extracts content from Write/Edit tool args.
-// Handles string values, []any arrays (from case-collision merging), etc.
-// For arrays, concatenates all string values so content-matching rules see everything.
-func (e *Extractor) extractContentField(info *CallIR) {
+// extractContentField reports whether Content came from a field. Otherwise
+// leave the JSON envelope in place for matching, never for script analysis.
+func (info *CallIR) extractContentField() bool {
 	for _, field := range knownContentFields {
 		if val, ok := info.RawArgs[field]; ok {
 			if strs := fieldStrings(val); len(strs) > 0 {
 				info.Content = strings.Join(strs, "\n")
-				return
+				return true
 			}
 		}
 	}
+	return false
 }
 
 // ── Written content analysis ────────────────────────────────────────────────
@@ -329,53 +248,17 @@ func looksLikeShellScript(content string) bool {
 // (CI configs, Dockerfiles, Makefiles, etc.), then merges discovered paths
 // and hosts back into the original CallIR.
 func (e *Extractor) analyzeWrittenContent(info *CallIR) {
-	if info.Content == "" {
-		return
-	}
-
-	// Path 1: Shebang detection (existing, highest priority)
+	var commands []string
 	if looksLikeShellScript(info.Content) {
-		synthetic := &CallIR{
-			RawArgs: map[string]any{"command": info.Content},
-		}
-		e.extractBashCommand(synthetic)
-		mergeExtractedFields(info, synthetic)
-		return
+		commands = []string{info.Content}
+	} else if filename := firstWritePath(info.Paths); filename != "" {
+		commands = extractCommandsFromContent(filename, info.Content)
 	}
-
-	// Path 2: File-type-based extraction (CI configs, Dockerfiles, etc.)
-	// Use the actual content field value, not info.Content which may be the
-	// re-marshaled JSON envelope when the content field is empty.
-	filename := firstWritePath(info.Paths)
-	if filename == "" {
-		return
-	}
-	actualContent := extractActualContent(info.RawArgs)
-	if actualContent == "" {
-		return
-	}
-
-	commands := extractCommandsFromContent(filename, actualContent)
 	for _, cmd := range commands {
-		synthetic := &CallIR{
-			RawArgs: map[string]any{"command": cmd},
-		}
+		synthetic := &CallIR{RawArgs: map[string]any{"command": cmd}}
 		e.extractBashCommand(synthetic)
 		mergeExtractedFields(info, synthetic)
 	}
-}
-
-// extractActualContent retrieves the written content from the raw args,
-// returning only content from known content fields (not the JSON envelope).
-func extractActualContent(args map[string]any) string {
-	for _, field := range knownContentFields {
-		if val, ok := args[field]; ok {
-			if strs := fieldStrings(val); len(strs) > 0 {
-				return strings.Join(strs, "\n")
-			}
-		}
-	}
-	return ""
 }
 
 // mergeExtractedFields merges paths, hosts, env vars, and command from a
@@ -444,9 +327,9 @@ func firstWritePath(paths []string) string {
 // MobileVirtualPathPrefix is the scheme prefix for all mobile virtual paths.
 const MobileVirtualPathPrefix = "mobile://"
 
-// extractMobileTool handles Layer 1 extraction for known mobile tool names.
+// extractMobileTool handles known mobile tool names.
 // It maps each tool to an operation + virtual path(s) derived from the tool's
-// JSON arguments. Unknown mobile tools fall through to extractUnknownTool.
+// JSON arguments. Unknown tools rely on argument shape alone.
 func (e *Extractor) extractMobileTool(info *CallIR, toolLower string) bool {
 	switch toolLower {
 	// ── PII access ──
@@ -566,8 +449,6 @@ func (e *Extractor) extractMobileTool(info *CallIR, toolLower string) bool {
 		return false // not a known mobile tool
 	}
 
-	// Extract content for content-matching rules
-	e.extractContentField(info)
 	return true
 }
 

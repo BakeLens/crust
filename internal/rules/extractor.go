@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/BakeLens/crust/internal/pathutil"
@@ -62,12 +63,11 @@ type shellExecResult struct {
 	panicked bool
 }
 
-// normalizeFieldName produces a canonical form for argument field names.
-// It lowercases and strips underscores/hyphens so that "target_file" (Cursor),
-// "TargetFile" (Windsurf PascalCase), and "targetfile" all match the same entry.
-// This is applied both to incoming JSON keys and to entries in the known-field lists.
+var fieldSeparators = strings.NewReplacer("_", "", "-", "")
+
+// normalizeFieldName maps target_file, TargetFile and target-file to targetfile.
 func normalizeFieldName(name string) string {
-	return strings.NewReplacer("_", "", "-", "").Replace(strings.ToLower(name))
+	return fieldSeparators.Replace(strings.ToLower(name))
 }
 
 // knownPathFields lists argument field names that typically contain file paths.
@@ -220,15 +220,8 @@ type CommandInfo struct {
 	CaseInsensitiveFlags bool
 }
 
-// AllOperations returns all operations for this command (primary + extra).
-func (c CommandInfo) AllOperations() []Operation {
-	if len(c.ExtraOps) == 0 {
-		return []Operation{c.Operation}
-	}
-	ops := make([]Operation, 0, 1+len(c.ExtraOps))
-	ops = append(ops, c.Operation)
-	ops = append(ops, c.ExtraOps...)
-	return ops
+func (c *CommandInfo) hasOperation(op Operation) bool {
+	return c.Operation == op || slices.Contains(c.ExtraOps, op)
 }
 
 // NewExtractor creates a new Extractor with the default command database
@@ -306,76 +299,26 @@ func (e *Extractor) Extract(toolName string, args json.RawMessage) CallIR {
 	}
 	info.RawArgs = lowered
 
-	// Normalize tool name for comparison
-	toolLower := strings.ToLower(toolName)
+	e.extractToolArgs(&info, strings.ToLower(toolName))
 
-	// Layer 1: name-based extraction (fast path for known tools).
-	// Tool names from: Claude Code, Codex CLI, OpenCode, OpenClaw, Cline, Cursor, Windsurf Cascade.
-	switch toolLower {
-	case "bash", "exec",
-		"shell",            // Codex CLI
-		"run_terminal_cmd", // Cursor
-		"run_command",      // Windsurf
-		"execute_command":  // Cline
-		e.extractBashCommand(&info)
-	case "read", "read_file",
-		"view_line_range",            // Windsurf
-		"view_file_outline",          // Windsurf
-		"view_code_item",             // Windsurf
-		"search_in_file",             // Windsurf
-		"search_files",               // Cline
-		"list_files",                 // Cline
-		"list_code_definition_names", // Cline
-		"codebase_search",            // Cursor
-		"grep_search",                // Cursor
-		"file_search",                // Cursor
-		"list_dir":                   // Cursor / Codex
-		e.extractReadTool(&info)
-	case "write", "write_file",
-		"write_to_file", // Cline / Windsurf
-		"apply_patch",   // OpenClaw / Cursor
-		"applypatch",    // Cursor (ApplyPatch → applypatch after lowering)
-		"patch":         // OpenCode
-		e.extractWriteTool(&info)
-	case "edit", "edit_file", // Cursor / Windsurf
-		"multiedit",       // Claude Code
-		"replace_in_file": // Cline
-		e.extractEditTool(&info)
-	case "delete_file": // Cursor
-		e.extractDeleteTool(&info)
-	case "computer": // Claude / OpenAI computer use
-		e.extractComputerTool(&info)
-	case "webfetch", "web_fetch", "websearch", "web_search", "browser",
-		"read_url_content",                // Windsurf
-		"view_web_document_content_chunk", // Windsurf
-		"browser_preview",                 // Windsurf
-		"search_web",                      // Windsurf
-		"browser_action":                  // Cline
-		e.extractWebFetchTool(&info)
-	default:
-		// Try mobile tool extraction first (virtual path mapping).
-		if !e.extractMobileTool(&info, toolLower) {
-			// Unknown tool — try shell AST parsing on any command-like field first,
-			// then fall back to shape-based detection for paths/urls/content.
-			e.extractUnknownTool(&info)
-		}
-	}
+	// SECURITY: Expand DNS rebinding hosts — services like nip.io and sslip.io
+	// resolve arbitrary IPs (e.g., 127.0.0.1.nip.io → 127.0.0.1). Add the
+	// embedded IP alongside the original hostname so IP-based host rules match.
+	info.Hosts = expandRebindingHosts(info.Hosts)
 
-	// Layer 2: shape-based augmentation (always runs, never downgrades)
-	// Catches renamed tools, hidden fields, and MCP tools with standard arg shapes.
-	e.augmentFromArgShape(&info)
+	// SECURITY: Resolve hostnames via DNS and add loopback IPs to the host list.
+	// Catches custom domains pointing to 127.0.0.1 that bypass regex/rebinding checks.
+	info.Hosts = ResolveAndExpandHosts(info.Hosts)
+
+	// Deduplicate
+	info.Paths = deduplicateStrings(info.Paths)
+	info.Hosts = deduplicateStrings(info.Hosts)
 
 	// Expand Windows cmd.exe %VAR% references in extracted paths using the
 	// extractor's env map. normalizeWinPaths already converted backslashes to
 	// forward slashes (%USERPROFILE%\.env → %USERPROFILE%/.env), so we only
 	// need to substitute the %VAR% tokens with their env values.
 	e.expandPercentVars(&info)
-
-	// Ensure Operations is always populated from Operation (for tool extractors
-	// that set info.Operation directly rather than calling addOperation).
-	if info.Operation != OpNone && len(info.Operations) == 0 {
-		info.Operations = []Operation{info.Operation}
-	}
 
 	return info
 }

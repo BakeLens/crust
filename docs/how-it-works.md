@@ -37,7 +37,9 @@ Agent Request ──▶ [Layer 0: Outbound DLP] ──▶ LLM ──▶ [Layer 1
 | Match | 15–16 | Evaluate applicable rules in order (15), then use the content-only fallback when needed (16). |
 | Post-check | 17 | Consult the configured [plugins](plugins.md#integration) only if no earlier check matched. |
 
-The extractor builds one intermediate representation (`CallIR`) per tool call. It records all operations once. Validation reuses the normalized text when the extracted content and the full argument JSON are identical. When they differ, it keeps both so that the secret scanner can check fields outside the content.
+The extractor builds one intermediate representation (`CallIR`) per tool call. [Tool argument extraction](../internal/rules/extractor_tools.go) combines tool-specific handling with a shared pass over command, URL and path fields. File tools record the target path first so write and edit operations can use its filename to interpret the content. Unknown tools infer operations from the same fields.
+
+Validation reuses the normalized text when the extracted content and the full argument JSON are identical. When they differ, it keeps both so that the secret scanner can check fields outside the content.
 
 [Rule matching](../internal/rules/rule_matching.go) uses a single snapshot of the rules. A temporary `matchContext` holds the resolved paths and computes lowercase text on demand. Literal conditions share this text within a call. Regular expressions read the normalized text with its case preserved.
 

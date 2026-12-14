@@ -575,3 +575,16 @@ func BenchmarkConfigScan(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkExtractFileArgs(b *testing.B) {
+	ext := NewExtractorWithEnv(nil)
+	args := json.RawMessage(`{"Target_File":"/tmp/note.txt","new_string":"draft","old-string":"note"}`)
+	for _, tool := range []string{"Edit", "custom_tool"} {
+		b.Run(tool, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = ext.Extract(tool, args)
+			}
+		})
+	}
+}

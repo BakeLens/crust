@@ -6,7 +6,7 @@ import "slices"
 // populates the fields, then validation normalizes text in place. Matching
 // keeps resolved paths and temporary lowercase strings in a matchContext.
 type CallIR struct {
-	Operation     Operation   // highest-priority operation (kept for backward compat)
+	Operation     Operation   // primary operation after priority and explicit overrides
 	Operations    []Operation // all operations this command performs (deduplicated)
 	Paths         []string
 	Hosts         []string
@@ -20,29 +20,28 @@ type CallIR struct {
 	ExfilRedirect bool              // true if command redirects to file + uses network exfil tool
 }
 
-// addOperation adds op to info.Operations (deduplicated) and upgrades
-// info.Operation if op has higher priority than the current primary.
-// Use this for dynamic operations derived from arguments (output flags,
-// interpreter code, redirects). For CommandInfo.ExtraOps use appendExtraOp.
-func (info *CallIR) addOperation(op Operation) {
+// recordOperation keeps first-seen order and reports whether op is new.
+func (info *CallIR) recordOperation(op Operation) bool {
 	if slices.Contains(info.Operations, op) {
-		return
+		return false
 	}
 	info.Operations = append(info.Operations, op)
-	if operationPriority(op) > operationPriority(info.Operation) {
+	return true
+}
+
+// addOperation promotes a newly discovered operation according to priority.
+func (info *CallIR) addOperation(op Operation) {
+	if info.recordOperation(op) && operationPriority(op) > operationPriority(info.Operation) {
 		info.Operation = op
 	}
 }
 
-// appendExtraOp adds op to info.Operations without changing info.Operation.
-// Used for CommandInfo.ExtraOps — the primary operation (info.Operation)
-// reflects the command's typical classification declared in CommandInfo.Operation;
-// ExtraOps are secondary capabilities that matter for rule matching but do not
-// override the primary classification.
-func (info *CallIR) appendExtraOp(op Operation) {
-	if !slices.Contains(info.Operations, op) {
-		info.Operations = append(info.Operations, op)
-		// Intentionally does NOT update info.Operation
+// addCommandOperations keeps extra capabilities available for matching
+// without letting them override the command's primary classification.
+func (info *CallIR) addCommandOperations(cmd *CommandInfo) {
+	info.addOperation(cmd.Operation)
+	for _, op := range cmd.ExtraOps {
+		info.recordOperation(op)
 	}
 }
 
@@ -53,9 +52,7 @@ func (info *CallIR) appendExtraOp(op Operation) {
 // a WebFetch URL is a file:// path (OpRead overrides OpNetwork).
 func (info *CallIR) forceOperation(op Operation) {
 	info.Operation = op
-	if !slices.Contains(info.Operations, op) {
-		info.Operations = append(info.Operations, op)
-	}
+	info.recordOperation(op)
 }
 
 // normalizeText normalizes identical content and argument JSON just once.
