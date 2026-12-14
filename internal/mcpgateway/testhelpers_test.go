@@ -75,25 +75,6 @@ type testResponse struct {
 	} `json:"error,omitempty"`
 }
 
-// parseResponses parses JSONL output into testResponse structs.
-func parseResponses(t *testing.T, output string) []testResponse {
-	t.Helper()
-	var responses []testResponse
-	for line := range strings.SplitSeq(output, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var resp testResponse
-		if err := json.Unmarshal([]byte(line), &resp); err != nil {
-			t.Logf("skipping non-JSON line: %s", line)
-			continue
-		}
-		responses = append(responses, resp)
-	}
-	return responses
-}
-
 // findByID finds a response with the given integer ID.
 func findByID(responses []testResponse, id int) *testResponse {
 	target := fmt.Sprintf("%d", id)
