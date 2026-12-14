@@ -2,6 +2,7 @@ package logger
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ const (
 var (
 	globalLevel   = LevelInfo
 	globalColored = true
+	colorRenderer func(w io.Writer, timestamp, level, prefix, msg string)
 	globalMu      sync.RWMutex
 )
 
@@ -92,6 +94,14 @@ func SetGlobalLevelFromString(level string) {
 	}
 }
 
+// SetColorRenderer installs a log renderer for colored output. A nil renderer
+// keeps the default plain format, including in library and mobile builds.
+func SetColorRenderer(render func(w io.Writer, timestamp, level, prefix, msg string)) {
+	globalMu.Lock()
+	defer globalMu.Unlock()
+	colorRenderer = render
+}
+
 // SetColored enables or disables colored output
 func SetColored(colored bool) {
 	globalMu.Lock()
@@ -105,14 +115,14 @@ func (l *Logger) log(level Level, levelStr string, format string, args ...any) {
 		globalMu.RUnlock()
 		return
 	}
-	colored := globalColored
+	colored, render := globalColored, colorRenderer
 	globalMu.RUnlock()
 
 	timestamp := time.Now().Format("15:04:05")
 	msg := fmt.Sprintf(format, args...)
 
-	if colored {
-		renderColored(os.Stderr, timestamp, levelStr, l.prefix, msg)
+	if colored && render != nil {
+		render(os.Stderr, timestamp, levelStr, l.prefix, msg)
 	} else {
 		fmt.Fprintf(os.Stderr, "%s [%s] [%s] %s\n",
 			timestamp, levelStr, l.prefix, msg)

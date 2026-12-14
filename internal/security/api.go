@@ -94,7 +94,7 @@ func (s *APIServer) registerRoutes() {
 
 	// Rules routes
 	if eng, ok := s.engine.(*rules.Engine); ok && eng != nil {
-		rulesAPI := rules.NewAPIHandler(eng)
+		rulesAPI := &rulesHandler{engine: eng}
 		s.mux.HandleFunc("GET /api/crust/rules", rulesAPI.HandleRules)
 		s.mux.HandleFunc("GET /api/crust/rules/builtin", rulesAPI.HandleBuiltinRules)
 		s.mux.HandleFunc("GET /api/crust/rules/user", rulesAPI.HandleUserRules)

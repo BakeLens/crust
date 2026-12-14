@@ -64,6 +64,8 @@ func main() {
 		return
 	}
 
+	logger.SetColorRenderer(cli.RenderLog)
+
 	// Check for subcommands first
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
@@ -1141,7 +1143,7 @@ func runLintRules(args []string) {
 	}
 
 	// Print results
-	fmt.Print(result.FormatIssues(*showInfo))
+	fmt.Print(cli.FormatLintIssues(result, *showInfo))
 
 	// Summary
 	fmt.Println()
@@ -1223,7 +1225,7 @@ func runDoctor(args []string) {
 	} else if result.LintResult != nil {
 		lr := result.LintResult
 		if lr.Errors > 0 || lr.Warns > 0 {
-			fmt.Print(lr.FormatIssues(false))
+			fmt.Print(cli.FormatLintIssues(*lr, false))
 			tui.PrintWarning(fmt.Sprintf("%d error(s), %d warning(s) in user rules", lr.Errors, lr.Warns))
 		} else {
 			tui.PrintSuccess(fmt.Sprintf("All %d user rules valid", result.UserRuleCount))
