@@ -7,26 +7,28 @@ Shell analysis runs during **step 3** of the [rule evaluation pipeline](how-it-w
 1. Collect nonblank commands from the [known command fields](../internal/rules/extractor.go). Inspect the original text before normalization. Keep it for the optional PowerShell worker.
 2. Normalize Windows paths for Bash, parse with `mvdan.cc/sh` and simplify the syntax tree. If Bash parsing fails, an available PowerShell worker can still parse the original command. If neither parser accepts it, the extractor sets `Evasive`.
 3. Check the tree for recursion and print the simplified command with the minifying printer. Join multiple command strings with semicolons in `info.Command`.
-4. Run the [hybrid extraction](#hybrid-extraction) below. With subprocess isolation enabled, the [shell worker](../internal/rules/shellworker.go) parses the command in its own process and returns commands and a symbol table.
+4. Run the [hybrid extraction](#hybrid-extraction) below. With subprocess isolation enabled, the [shell worker](../internal/rules/shellworker.go) parses the command in its own process. Both paths return the same result with commands, a symbol table and a flag indicating whether static analysis is needed.
 5. Collect environment changes and inline assignments. Resolve command wrappers, inspect arguments and redirect targets, and recursively parse supported shell wrappers. The optional PowerShell worker can supplement these results.
 
 ## Hybrid extraction
 
-`runShellFile` checks each original top-level statement once to select its analysis path. When every statement can run in the dry interpreter, it processes the whole file together. External commands produce no output. The runner records arguments and redirects without running external programs.
+[`runShellFile`](../internal/rules/shell_runner.go) checks each original top-level statement once to select its analysis path. When every statement can run in the dry interpreter, it processes the whole file together. External commands produce no output. The runner records arguments and redirects without running external programs.
 
 For mixed scripts, the extractor processes statements in source order. Variable assignments carry forward even when a statement produces no command.
 
 - **Dry run.** The interpreter expands variables using the current symbol table.
 - **Adjusted dry run.** The extractor can clear background execution and remove unsupported redirects on a copy of the statement. It adds any removed file targets to the last command returned by the runner.
-- **Static extraction.** When the copy still needs static analysis, the extractor reads literal arguments and redirects from the original tree. It handles commands inside process substitutions and coprocesses separately. For ANSI-C quoting such as `$'one\ttwo'`, it decodes only the quoted segment with `expand.Literal`.
+- **Static extraction.** When the copy still needs static analysis, [`extractFromAST`](../internal/rules/shell_ast.go) collects literal arguments, redirects and nested statements in one traversal of the original statement. The runner handles process substitutions and coprocesses separately so it can expand their variables. For ANSI-C quoting such as `$'one\ttwo'`, it decodes only the quoted segment with `expand.Literal`.
 
 Supported redirects and ordinary heredocs can stay on the interpreter path. Some conditions, including `shopt -p`, `shopt -q` and file modification tests with `-N`, require static extraction because a dry run can choose a different branch from the user's shell.
+
+A declaration such as `export "$(echo X=demo)"` determines its variable name at runtime. In this case the runner requests static analysis explicitly. At the top level, the extractor reads the full tree if the runner returned no commands and either requested fallback or the tree contains a command or process substitution.
 
 ## Why two views
 
 For `DIR=/tmp; cat "$DIR/report.txt"`, command matching sees the simplified script and path matching can use `/tmp/report.txt`. The printed script also retains conditional branches that the dry runner may skip. The extracted paths reflect the values available during analysis, which can differ from runtime values.
 
-A substitution marks the relevant command for additional checks. That marker alone does not set `Evasive`. The [engine](../internal/rules/engine.go) checks the final flag in step 9 and runs the command pre-filter in step 10.
+Before each dry run, [`dynamicCommands`](../internal/rules/shell_ast.go) collects assignments and calls in one traversal. It then checks arguments against all variables assigned from command substitutions in that input, including later assignments. Calls with the same normalized command name share the `HasSubst` marker. The marker alone does not set `Evasive`. The [engine](../internal/rules/engine.go) checks the final flag in step 9 and runs the command pre-filter in step 10.
 
 ## Key types
 
