@@ -9,6 +9,7 @@ package rules
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -224,28 +225,31 @@ func TestDocConsistency_FuzzTargetCount(t *testing.T) {
 // ── CVE tracker ──────────────────────────────────────────────────────────────
 
 func TestDocConsistency_CVETrackerCount(t *testing.T) {
+	var inventory struct {
+		Records []struct {
+			Status string `json:"status"`
+		} `json:"records"`
+	}
+	if err := json.Unmarshal([]byte(readDoc(t, "docs/advisories.json")), &inventory); err != nil {
+		t.Fatal(err)
+	}
+
+	// Archived assessments still count. Pending reviews do not.
+	total := 0
+	for _, record := range inventory.Records {
+		if record.Status != "pending" {
+			total++
+		}
+	}
+
 	tracker := readDoc(t, "docs/cve-tracker.md")
-	readme := readDoc(t, "README.md")
-
-	// Extract total from tracker: | **Total** | **NN** |
-	totalIdx := strings.Index(tracker, "| **Total**")
-	if totalIdx < 0 {
-		t.Fatal("cve-tracker.md missing Total row")
+	if !strings.Contains(tracker, fmt.Sprintf("| **Total** | **%d** |", total)) {
+		t.Errorf("tracker should report %d assessments. Run python3 scripts/advisories.py", total)
 	}
-	line := tracker[totalIdx : totalIdx+60]
-	// Extract number between ** **
-	parts := strings.Split(line, "**")
-	if len(parts) < 4 {
-		t.Fatal("cannot parse Total row in cve-tracker.md")
-	}
-	trackerTotal := strings.TrimSpace(parts[3])
-
-	// README should reference the same count
-	expected := trackerTotal + " real-world CVEs"
-	if !strings.Contains(readme, expected) {
-		t.Errorf("README.md CVE count does not match cve-tracker.md\n"+
-			"  tracker total: %s\n"+
-			"  → Update README.md to say \"%s\"", trackerTotal, expected)
+	_, readme, _ := strings.Cut(readDoc(t, "README.md"), "<!-- BEGIN generated advisories -->")
+	summary, _, ok := strings.Cut(readme, "<!-- END generated advisories -->")
+	if !ok || !strings.Contains(summary, fmt.Sprintf("**%d ", total)) {
+		t.Errorf("README should report %d assessments. Run python3 scripts/advisories.py", total)
 	}
 }
 
