@@ -135,15 +135,7 @@ func (e *Extractor) extractBashCommand(info *ExtractedInfo) {
 			shellRes := e.runShellFile(file, nil)
 			parsed, symtab, panicked = shellRes.cmds, shellRes.sym, shellRes.panicked
 		}
-		// Populate info.EnvVars from symtab diff (new/changed vars vs process env).
-		for k, v := range symtab {
-			if orig, exists := e.env[k]; !exists || orig != v {
-				if info.EnvVars == nil {
-					info.EnvVars = make(map[string]string)
-				}
-				info.EnvVars[k] = v
-			}
-		}
+		mergeEnvVarsFromSymtab(info, symtab, e.env)
 
 		// Also extract inline prefix assignments (VAR=val cmd) from the AST.
 		// These are set only for the subprocess and are NOT in the runner's symtab.
@@ -1349,9 +1341,8 @@ func deduplicateStrings(items []string) []string {
 	return result
 }
 
-// mergeEnvVarsFromSymtab propagates new/changed env vars from a recursive
-// shell's symtab back to info.EnvVars. This ensures that env vars set inside
-// "sh -c ..." or "eval ..." are visible to checkDangerousEnvVars.
+// mergeEnvVarsFromSymtab records new and changed variables relative to
+// the environment supplied to this shell, including nested shells.
 func mergeEnvVarsFromSymtab(info *ExtractedInfo, resolvedSymtab, inputSymtab map[string]string) {
 	for k, v := range resolvedSymtab {
 		if orig, exists := inputSymtab[k]; !exists || orig != v {
@@ -1719,11 +1710,14 @@ func wordToLiteral(w *syntax.Word) string {
 		case *syntax.Lit:
 			buf.WriteString(unescapeShellLit(p.Value))
 		case *syntax.SglQuoted:
-			if p.Dollar {
-				buf.WriteString(unescapeDollarSglQuoted(p.Value))
-			} else {
-				buf.WriteString(p.Value) // no escapes inside single quotes
+			value := p.Value
+			if p.Dollar && strings.Contains(value, `\`) {
+				// Decode only this ANSI-C literal. Other parts of w may be dynamic.
+				if decoded, err := expand.Literal(nil, &syntax.Word{Parts: []syntax.WordPart{p}}); err == nil {
+					value = decoded
+				}
 			}
+			buf.WriteString(value)
 		case *syntax.DblQuoted:
 			for _, inner := range p.Parts {
 				if lit, ok := inner.(*syntax.Lit); ok {
@@ -1781,59 +1775,6 @@ func unescapeDblQuotedLit(s string) string {
 				b.WriteByte('\\')
 			}
 		} else {
-			b.WriteByte(s[i])
-		}
-	}
-	return b.String()
-}
-
-// unescapeDollarSglQuoted processes escape sequences inside $'...' strings.
-// Bash $'...' supports C-style escapes: \a \b \e \f \n \r \t \v \\ \' \" \?
-// plus \nnn (octal), \xHH (hex), \uHHHH and \UHHHHHHHH (Unicode).
-// For path extraction we only need to handle the common escapes correctly;
-// hex/octal/unicode produce arbitrary bytes that rarely appear in paths.
-func unescapeDollarSglQuoted(s string) string {
-	if !strings.Contains(s, `\`) {
-		return s
-	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for i := 0; i < len(s); i++ {
-		if s[i] != '\\' || i+1 >= len(s) {
-			b.WriteByte(s[i])
-			continue
-		}
-		i++
-		switch s[i] {
-		case 'a':
-			b.WriteByte('\a')
-		case 'b':
-			b.WriteByte('\b')
-		case 'e', 'E':
-			b.WriteByte(0x1b) // ESC
-		case 'f':
-			b.WriteByte('\f')
-		case 'n':
-			b.WriteByte('\n')
-		case 'r':
-			b.WriteByte('\r')
-		case 't':
-			b.WriteByte('\t')
-		case 'v':
-			b.WriteByte('\v')
-		case '\\':
-			b.WriteByte('\\')
-		case '\'':
-			b.WriteByte('\'')
-		case '"':
-			b.WriteByte('"')
-		case '?':
-			b.WriteByte('?')
-		default:
-			// For \0nnn, \xHH, \uHHHH, \UHHHHHHHH — write the raw escape
-			// since we can't fully resolve these without more complex parsing,
-			// and they rarely appear in security-relevant paths.
-			b.WriteByte('\\')
 			b.WriteByte(s[i])
 		}
 	}

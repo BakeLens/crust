@@ -9,6 +9,28 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
+func TestWordToLiteralQuotedParts(t *testing.T) {
+	for _, tt := range []struct{ word, want string }{
+		{`$'one\ttwo\n'`, "one\ttwo\n"},
+		{`'one\ttwo'`, `one\ttwo`},
+		{`$'it\'s\\here'`, `it's\here`},
+		{`prefix$'a\tb'suffix`, "prefixa\tbsuffix"},
+		{`$'100% ready'`, "100% ready"},
+		{`$'a\x20b\040c'`, "a b c"},
+		{`$'\u65e5\u62a5'`, "日报"},
+		{`$'left\0right'suffix`, "leftsuffix"},
+	} {
+		file, err := syntax.NewParser().Parse(strings.NewReader("echo "+tt.word), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		arg := file.Stmts[0].Cmd.(*syntax.CallExpr).Args[1]
+		if got := wordToLiteral(arg); got != tt.want {
+			t.Errorf("%s decoded to %q, want %q", tt.word, got, tt.want)
+		}
+	}
+}
+
 // =============================================================================
 // TestASTFallbackEscapes: e2e tests for backslash escape handling when the
 // AST fallback path is used (nodeHasUnsafe triggers). Verifies that paths

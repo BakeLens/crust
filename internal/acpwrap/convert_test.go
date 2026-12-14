@@ -19,6 +19,7 @@ func TestAcpMethodToToolCall(t *testing.T) {
 		{"fs_read", "fs/read_text_file", `{"sessionId":"s1","path":"/etc/passwd"}`, "read_file", "path", "/etc/passwd"},
 		{"fs_write", "fs/write_text_file", `{"sessionId":"s1","path":"/home/user/.env","content":"SECRET=abc"}`, "write_file", "path", "/home/user/.env"},
 		{"terminal", "terminal/create", `{"sessionId":"s1","command":"rm","args":["-rf","/"]}`, "bash", "command", "rm -rf /"},
+		{"terminal_quoted", "terminal/create", `{"command":"printf","args":["a b","","a=b","a;b"]}`, "bash", "command", "printf 'a b' '' 'a=b' 'a;b'"},
 		{"terminal_no_args", "terminal/create", `{"sessionId":"s1","command":"ls"}`, "bash", "command", "ls"},
 	}
 	for _, tt := range tests {

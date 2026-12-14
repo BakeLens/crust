@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"mvdan.cc/sh/v3/shell"
+
+	"github.com/BakeLens/crust/internal/message"
 	"github.com/BakeLens/crust/internal/rules"
 	"github.com/BakeLens/crust/internal/security"
 	"github.com/BakeLens/crust/internal/telemetry"
@@ -208,6 +211,15 @@ func TestBuildBlockedReplacement_WithMessage(t *testing.T) {
 	}
 	if result["description"] != "Security: blocked tool call" {
 		t.Errorf("description = %q, want %q", result["description"], "Security: blocked tool call")
+	}
+}
+
+func TestBuildBlockedReplacementKeepsOneMessage(t *testing.T) {
+	match := rules.MatchResult{Message: "User's report\nCheck the date & title"}
+	cmd := buildBlockedReplacement("Bash", match)["command"]
+	args, err := shell.Split(cmd)
+	if err != nil || len(args) != 2 || args[0] != "echo" || args[1] != message.FormatReplaceInline("Bash", match) {
+		t.Fatalf("unexpected replacement arguments %q, %v", args, err)
 	}
 }
 
