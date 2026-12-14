@@ -4053,8 +4053,8 @@ func TestBug9_CmdSubstVarPassedToNetwork(t *testing.T) {
 // would fire even for a static assignment like $url = "https://example.com".
 //
 // This test uses the cross-platform heuristic path (no pwshWorker): the bash
-// interpreter parses $url = "..." as a bare command call, so url is never in
-// astDynAssignedVars, and HasSubst remains false for Invoke-WebRequest.
+// interpreter parses $url = "..." as a bare command call, so url is never
+// assigned from a command substitution and HasSubst stays false.
 //
 // Contrast with the true positive: url=$(cat /tmp/secret); curl $url — here
 // url IS assigned via CmdSubst so HasSubst=true and Evasive=true is correct.

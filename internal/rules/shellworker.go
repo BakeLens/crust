@@ -5,12 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"sync"
-
-	"mvdan.cc/sh/v3/syntax"
 )
 
 // shellWorkerRequest is the IPC request from parent → worker.
@@ -18,13 +15,6 @@ type shellWorkerRequest struct {
 	Cmd          string            `json:"cmd"`
 	Env          map[string]string `json:"env"`
 	ParentSymtab map[string]string `json:"symtab,omitempty"`
-}
-
-// shellWorkerResponse is the IPC response from worker → parent.
-type shellWorkerResponse struct {
-	Commands []parsedCommand   `json:"commands"`
-	Symtab   map[string]string `json:"symtab"`
-	Panicked bool              `json:"panicked"`
 }
 
 // shellWorker manages a long-running subprocess for crash-isolated shell
@@ -81,8 +71,8 @@ func (w *shellWorker) start() (err error) {
 
 // eval sends a command to the worker and returns the result.
 // Returns crashed=true if the worker process died (goroutine panic).
-// The caller should treat crashed the same as panicked.
-func (w *shellWorker) eval(req shellWorkerRequest) (resp shellWorkerResponse, crashed bool) {
+// A crash requires the same fallback as an in-process interpreter panic.
+func (w *shellWorker) eval(req shellWorkerRequest) (resp shellExecResult, crashed bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -144,7 +134,7 @@ func RunShellWorkerMain() bool {
 	for scanner.Scan() {
 		var req shellWorkerRequest
 		if err := json.Unmarshal(scanner.Bytes(), &req); err != nil {
-			if err := encoder.Encode(shellWorkerResponse{Panicked: true}); err != nil {
+			if err := encoder.Encode(shellExecResult{Fallback: true}); err != nil {
 				return true // pipe broken; parent will restart
 			}
 			continue
@@ -162,29 +152,8 @@ func RunShellWorkerMain() bool {
 // Same-goroutine panics are caught by defer/recover. Goroutine panics
 // (from pipe stages, backgrounded commands) crash this process — the
 // parent detects the broken pipe.
-func evalShellCommand(req shellWorkerRequest) (resp shellWorkerResponse) {
-	defer func() {
-		if r := recover(); r != nil {
-			resp = shellWorkerResponse{
-				Panicked: true,
-				Symtab:   maps.Clone(req.ParentSymtab),
-			}
-		}
-	}()
-
-	parser := syntax.NewParser(syntax.KeepComments(false), syntax.Variant(syntax.LangBash))
-	file, err := safeShellParse(parser, req.Cmd)
-	if err != nil {
-		return shellWorkerResponse{Symtab: maps.Clone(req.ParentSymtab)}
-	}
-	syntax.Simplify(file)
-
-	ext := &Extractor{commandDB: defaultCommandDB(), env: req.Env}
-	res := ext.runShellFile(file, req.ParentSymtab)
-
-	return shellWorkerResponse{
-		Commands: res.cmds,
-		Symtab:   res.sym,
-		Panicked: res.panicked,
-	}
+func evalShellCommand(req shellWorkerRequest) (resp shellExecResult) {
+	defer resp.recoverPanic(req.ParentSymtab)
+	ext := &Extractor{env: req.Env}
+	return ext.runShell(req.Cmd, nil, req.ParentSymtab)
 }

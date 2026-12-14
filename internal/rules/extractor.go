@@ -49,17 +49,9 @@ func stripPathPrefix(s string) string {
 type parsedCommand struct {
 	Name         string   `json:"name"`
 	Args         []string `json:"args"`
-	HasSubst     bool     `json:"has_subst"`      // true if any arg contains $() or backticks
+	HasSubst     bool     `json:"has_subst"`      // arguments may depend on shell expansion
 	RedirPaths   []string `json:"redir_paths"`    // paths from output redirections (>, >>)
 	RedirInPaths []string `json:"redir_in_paths"` // paths from input redirections (<)
-}
-
-// shellExecResult bundles the three values returned by runShellFile and
-// runShellFileInterp so callers don't need to declare three separate variables.
-type shellExecResult struct {
-	cmds     []parsedCommand
-	sym      map[string]string
-	panicked bool
 }
 
 var fieldSeparators = strings.NewReplacer("_", "", "-", "")

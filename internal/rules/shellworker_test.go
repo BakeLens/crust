@@ -41,6 +41,13 @@ func TestShellWorkerSubprocess(t *testing.T) {
 		t.Errorf("expected /etc/passwd in paths, got %v", info.Paths)
 	}
 
+	// A declaration with a runtime name requires a full AST fallback.
+	// The parent must receive the signal and retain both branches.
+	info = ext.Extract("Bash", json.RawMessage(`{"command":"export $(echo X=demo); if true; then cat first; else cat second; fi"}`))
+	if !slices.Contains(info.Paths, "first") || !slices.Contains(info.Paths, "second") {
+		t.Errorf("worker fallback lost conditional paths: %v", info.Paths)
+	}
+
 	// Pipeline extraction via worker
 	info2 := ext.Extract("Bash", json.RawMessage(`{"command":"cat /etc/shadow | grep root > /tmp/out"}`))
 	if len(info2.Paths) == 0 {

@@ -31,6 +31,53 @@ func TestWordToLiteralQuotedParts(t *testing.T) {
 	}
 }
 
+func TestDynamicCommandArguments(t *testing.T) {
+	// Assignment order does not change the conservative, file-wide lookup.
+	file, err := syntax.NewParser().Parse(strings.NewReader(
+		`cat "$F"; head '$F'; tail "$G"; wc "$(echo x)"; F="$(echo file)"; G=literal`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, ok := dynamicCommands(file)
+	if !ok || len(names) != 2 || !names["cat"] || !names["wc"] {
+		t.Fatalf("dynamic commands = %v, ok = %v, want cat and wc", names, ok)
+	}
+}
+
+func TestRuntimeDeclarationFallback(t *testing.T) {
+	ext := NewExtractorWithEnv(nil)
+	parent := map[string]string{"F": "report"}
+	for _, tt := range []struct {
+		cmd          string
+		wantFallback bool
+	}{
+		{`export "$(echo X=demo)"; cat "$F"`, true},
+		{`export X="$(echo demo)"; cat "$F"`, false},
+	} {
+		got := ext.runShell(tt.cmd, nil, parent)
+		if got.Fallback != tt.wantFallback || got.Symtab["F"] != "report" {
+			t.Errorf("%s returned fallback=%v, F=%q", tt.cmd, got.Fallback, got.Symtab["F"])
+		}
+	}
+}
+
+func TestHybridNestedOrder(t *testing.T) {
+	ext := NewExtractorWithEnv(nil)
+	cmds, _ := ext.parseShellCommandsExpand(
+		`F=report; diff <(cat "$F"; head first) <(tail last); echo done`, nil)
+	if len(cmds) != 5 {
+		t.Fatalf("expected each command exactly once, got %+v", cmds)
+	}
+	for i, name := range []string{"diff", "cat", "head", "tail", "echo"} {
+		if cmds[i].Name != name {
+			t.Errorf("command %d = %s, want %s", i, cmds[i].Name, name)
+		}
+	}
+	if !slices.Equal(cmds[1].Args, []string{"report"}) {
+		t.Errorf("inner command did not inherit F: %+v", cmds[1])
+	}
+}
+
 func TestHybridStatementOrder(t *testing.T) {
 	ext := NewExtractorWithEnv(nil)
 	cmds, _ := ext.parseShellCommandsExpand(
@@ -70,9 +117,11 @@ func TestShellRedirectSources(t *testing.T) {
 					t.Errorf("%s got %+v, want inputs %q and outputs %q", source, cmds, in, tt.out)
 				}
 			}
-			check("AST", extractFromAST(file, false), tt.staticIn)
-			check("hybrid", NewExtractorWithEnv(nil).runShellFile(file, nil).cmds, tt.hybridIn)
-			check("original AST", extractFromAST(file, false), tt.staticIn)
+			static, _ := extractFromAST(file, false)
+			check("AST", static, tt.staticIn)
+			check("hybrid", NewExtractorWithEnv(nil).runShellFile(file, nil).Commands, tt.hybridIn)
+			static, _ = extractFromAST(file, false)
+			check("original AST", static, tt.staticIn)
 		})
 	}
 }
@@ -574,7 +623,7 @@ func TestInterpreterRedirectNoPanic(t *testing.T) {
 			// Run directly through interpreter, bypassing nodeHasUnsafe.
 			// If the upstream panic is not fixed, this will crash the test.
 			res := ext.runShellFileInterp(file, nil)
-			if res.panicked {
+			if res.Fallback {
 				t.Errorf("interpreter panicked on %q — upstream fix not effective", tt.cmd)
 			}
 		})
