@@ -135,3 +135,34 @@ func TestMalformedCLIConfigUnchanged(t *testing.T) {
 		})
 	}
 }
+
+func TestMixedConfigPreservesUnrelatedValues(t *testing.T) {
+	for name, data := range map[ClientType]string{
+		ClientGeminiCLI: `{"mcpServers":{"bad":{"command":"node","args":[1]},"ok":{"command":"python","id":9007199254740993}}}`,
+		ClientOpenCode:  `{"mcp":{"bad":{"command":["node",1]},"ok":{"command":["python"],"id":9007199254740993}}}`,
+		ClientCodexCLI: `[mcp_servers.bad]
+command="node"
+args=[1]
+[mcp_servers.ok]
+command="python"
+id=9007199254740993`,
+	} {
+		t.Run(string(name), func(t *testing.T) {
+			c := cliClient(t, name)
+			path := writeFixture(t, t.TempDir(), "config", data)
+			for i := range 2 {
+				servers, err := parseConfigFile(path, c)
+				if err != nil || len(servers) != 1 || servers[0].Name != "ok" || servers[0].AlreadyWrapped != (i == 1) {
+					t.Fatalf("discover: %+v %v", servers, err)
+				}
+				if n, err := patchConfigFile(path, c, "crust"); n != 1-i || err != nil {
+					t.Fatalf("patch: %d %v", n, err)
+				}
+			}
+			b, err := os.ReadFile(path)
+			if err != nil || !strings.Contains(string(b), "9007199254740993") || strings.Count(string(b), "crust") != 1 || !strings.Contains(string(b), "node") {
+				t.Fatalf("unexpected output: %s %v", b, err)
+			}
+		})
+	}
+}
