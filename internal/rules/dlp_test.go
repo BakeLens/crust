@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 )
 
 // TestDLPFalsePositives verifies DLP patterns do NOT fire on normal code
 // that happens to contain similar-looking strings.
 func TestDLPFalsePositives(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -130,7 +132,7 @@ func TestDLPFalsePositives(t *testing.T) {
 
 // TestDLPBypass_Caught tests bypass attempts the normalizer defeats.
 func TestDLPBypass_Caught(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -168,7 +170,7 @@ func TestDLPBypass_Caught(t *testing.T) {
 
 // TestDLPBypass_NotCaught documents known gaps where DLP cannot detect secrets.
 func TestDLPBypass_NotCaught(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -210,7 +212,7 @@ func TestDLPBypass_NotCaught(t *testing.T) {
 
 // TestDLPSecretDetection tests that the DLP engine blocks writes containing secrets.
 func TestDLPSecretDetection(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -465,7 +467,7 @@ func TestDLPSecretDetection(t *testing.T) {
 // not just the Content field. Secrets in non-content fields (e.g., file_path,
 // old_string) must still be caught.
 func TestDLP_ScansNonContentFields(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -507,7 +509,7 @@ func TestDLP_ScansNonContentFields(t *testing.T) {
 // TestToolNameSanitization verifies null bytes and control chars in tool names
 // are stripped before extraction, so the tool is still correctly identified.
 func TestToolNameSanitization(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -528,7 +530,7 @@ func TestToolNameSanitization(t *testing.T) {
 
 // TestNullByteWriteBlocked verifies that write content with null bytes is blocked.
 func TestNullByteWriteBlocked(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -549,7 +551,7 @@ func TestNullByteWriteBlocked(t *testing.T) {
 
 // TestNullByteWriteAllowsCleanContent verifies normal writes are not affected.
 func TestNullByteWriteAllowsCleanContent(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -568,7 +570,7 @@ func TestNullByteWriteAllowsCleanContent(t *testing.T) {
 
 // TestDLPScanAllOperations verifies DLP fires on execute/network operations, not just writes.
 func TestScanDLP_CryptoDetection(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -586,7 +588,7 @@ func TestScanDLP_CryptoDetection(t *testing.T) {
 }
 
 func TestDLPScanAllOperations(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -629,7 +631,7 @@ func TestDLPScanAllOperations(t *testing.T) {
 // TestCommandUnicodeNormalization verifies that commands with zero-width
 // invisible characters are normalized before PreFilter and rule matching.
 func TestCommandUnicodeNormalization(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
@@ -668,32 +670,9 @@ func TestCommandUnicodeNormalization(t *testing.T) {
 	}
 }
 
-// TestDLPScanner_PanicRecovery verifies that a panic inside the gitleaks
-// detector is caught by recover() and Scan returns nil instead of crashing.
-func TestDLPScanner_PanicRecovery(t *testing.T) {
-	scanner, err := NewDLPScanner()
-	if err != nil {
-		t.Fatalf("NewDLPScanner: %v", err)
-	}
-
-	// Swap the detector with nil to force a nil-pointer panic inside Scan.
-	scanner.detector = nil
-
-	findings := scanner.Scan("AKIAIOSFODNN7REALKEY1")
-	if findings != nil {
-		t.Errorf("expected nil findings after panic recovery, got %d", len(findings))
-	}
-
-	// Scanner should still be usable after recovery.
-	scans, _ := scanner.Stats()
-	if scans != 1 {
-		t.Errorf("scanCount = %d, want 1 (scan should be counted before panic)", scans)
-	}
-}
-
 // TestDLPBugFixes verifies fixes for specific DLP pattern bugs.
 func TestDLPBugFixes(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create engine: %v", err)
 	}

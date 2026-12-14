@@ -45,12 +45,28 @@ func main() {
 }
 ```
 
+## Lightweight SDK
+
+The default `sdk` package includes Gitleaks. Choose `sdk/lite` only if you can omit the additional secret formats that Gitleaks detects. Both packages run Crust’s built-in rules, native secret patterns, checksum-based crypto checks and any rules you supply. Both support `ScanConfig`.
+
+Install the lightweight entry point and change the import in the example above. The alias keeps calls such as `sdk.New` unchanged.
+
+```sh
+go get github.com/BakeLens/crust/sdk/lite@main
+```
+
+```go
+import sdk "github.com/BakeLens/crust/sdk/lite"
+```
+
+The two packages share their types and use the same Go module. Each constructor selects the scanner for that engine. Importing both packages in a program brings in Gitleaks and its dependencies, including Lip Gloss. To check the packages compiled into your application, run `go list -deps .` in its main package.
+
 ## Integration
 
 - Create an engine once and share it across goroutines. Keep its context alive until shutdown. Closing the engine waits for pending evaluations. Later calls return `sdk.ErrClosed`.
 - Set `Config.RulesYAML` to add an in-memory rules document for this engine. See the [tested example](sdk_test.go). Invalid rules make construction fail. The SDK does not watch a rules directory.
 - Supply a JSON object as the tool arguments. A nil argument slice means `{}`. Handle evaluation errors before using the decision. A match can request logging, an alert, or blocking.
-- The caller decides whether to execute the tool. The SDK uses the built-in rules and Gitleaks. It does not configure CLI plugins, patch agent settings, or start a proxy. The engine can write diagnostic logs to stderr and use a PowerShell helper on Windows.
+- The caller decides whether to execute the tool. The SDK leaves CLI plugins, agent settings and proxy startup to the caller. The engine can write diagnostic logs to stderr and use a PowerShell helper on Windows.
 - Mobile applications can continue using [libcrust](../pkg/libcrust) with its existing JSON bindings and build tag.
 
 ## Review project configuration

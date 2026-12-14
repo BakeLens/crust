@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BakeLens/crust/internal/configscan"
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/rules/pwsh"
 )
 
@@ -17,7 +18,7 @@ func BenchmarkRuleMatching(b *testing.B) {
 		DisableBuiltin: false,
 		UserRulesDir:   b.TempDir(),
 	}
-	engine, err := NewEngine(context.Background(), cfg)
+	engine, err := NewEngine(context.Background(), gitleaks.New, cfg)
 	if err != nil {
 		b.Fatalf("Failed to create engine: %v", err)
 	}
@@ -85,9 +86,9 @@ func BenchmarkRuleMatching(b *testing.B) {
 // BenchmarkScanDLP isolates the in-process gitleaks DLP scan cost.
 func BenchmarkScanDLP(b *testing.B) {
 	b.ReportAllocs()
-	scanner, err := NewDLPScanner()
+	scanner, err := gitleaks.New()
 	if err != nil {
-		b.Fatalf("NewDLPScanner: %v", err)
+		b.Fatalf("gitleaks.New: %v", err)
 	}
 
 	cases := []struct {
@@ -118,7 +119,7 @@ func BenchmarkRuleMatchingParallel(b *testing.B) {
 		DisableBuiltin: false,
 		UserRulesDir:   b.TempDir(),
 	}
-	engine, err := NewEngine(context.Background(), cfg)
+	engine, err := NewEngine(context.Background(), gitleaks.New, cfg)
 	if err != nil {
 		b.Fatalf("Failed to create engine: %v", err)
 	}
@@ -143,7 +144,7 @@ func BenchmarkRegexMatching(b *testing.B) {
 		DisableBuiltin: false,
 		UserRulesDir:   b.TempDir(),
 	}
-	engine, err := NewEngine(context.Background(), cfg)
+	engine, err := NewEngine(context.Background(), gitleaks.New, cfg)
 	if err != nil {
 		b.Fatalf("Failed to create engine: %v", err)
 	}
@@ -185,7 +186,7 @@ func BenchmarkEngineCreation(b *testing.B) {
 				DisableBuiltin: false,
 				UserRulesDir:   b.TempDir(),
 			}
-			_, _ = NewEngine(context.Background(), cfg)
+			_, _ = NewEngine(context.Background(), gitleaks.New, cfg)
 		}
 	})
 
@@ -196,7 +197,7 @@ func BenchmarkEngineCreation(b *testing.B) {
 				DisableBuiltin: true,
 				UserRulesDir:   b.TempDir(),
 			}
-			_, _ = NewEngine(context.Background(), cfg)
+			_, _ = NewEngine(context.Background(), gitleaks.New, cfg)
 		}
 	})
 }
@@ -491,7 +492,7 @@ func BenchmarkEnvDBLookup(b *testing.B) {
 // BenchmarkEnvVarDetection measures end-to-end env var poisoning detection
 // through the full evaluation pipeline.
 func BenchmarkEnvVarDetection(b *testing.B) {
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableDLP: true})
+	engine, err := NewEngine(context.Background(), nil, EngineConfig{})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -603,7 +604,7 @@ func BenchmarkExtractURL(b *testing.B) {
 }
 
 func BenchmarkValidateContent(b *testing.B) {
-	scanner, err := NewDLPScanner()
+	scanner, err := gitleaks.New()
 	if err != nil {
 		b.Fatal(err)
 	}

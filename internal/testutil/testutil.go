@@ -5,6 +5,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/logger"
 	"github.com/BakeLens/crust/internal/rules"
 )
@@ -28,7 +29,7 @@ func FailOnLogError(t testing.TB) {
 // Accepts *testing.T, *testing.F, or *testing.B.
 func NewEngine(tb testing.TB) *rules.Engine {
 	tb.Helper()
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   tb.TempDir(),
 		DisableBuiltin: false,
 	})
@@ -44,7 +45,7 @@ func NewEngine(tb testing.TB) *rules.Engine {
 func NewEngineWithHome(tb testing.TB, homeDir string) *rules.Engine {
 	tb.Helper()
 	normalizer := rules.NewNormalizerWithEnv(homeDir, homeDir, nil)
-	engine, err := rules.NewEngineWithNormalizer(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngineWithNormalizer(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   tb.TempDir(),
 		DisableBuiltin: false,
 	}, normalizer)

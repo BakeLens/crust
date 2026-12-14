@@ -159,7 +159,7 @@ Supports JetBrains IDEs and other ACP-compatible editors. See the [ACP setup gui
 
 ### Go SDK
 
-Import [`github.com/BakeLens/crust/sdk`](sdk) to evaluate tool calls in a Go application. Each engine has its own rules and lifecycle. The package works without a daemon, CGO, or special build tags.
+Import [`github.com/BakeLens/crust/sdk`](sdk) to evaluate tool calls in a Go application. Each engine has its own rules and lifecycle. The package works without a daemon, CGO, or special build tags. The default SDK includes Gitleaks. Applications that only need Crust’s native secret checks can import [`sdk/lite`](sdk/README.md#lightweight-sdk) to reduce dependencies.
 
 ### iOS / Mobile
 

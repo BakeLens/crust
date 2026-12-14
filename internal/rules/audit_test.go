@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/pathutil"
 )
 
@@ -14,7 +15,7 @@ import (
 // Issue: protect-git-config only blocked .git/config (per-repo), not global
 // ~/.gitconfig or ~/.config/git/config which can define fsmonitor/filter drivers.
 func TestAudit_GitConfigBypass(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -114,7 +115,7 @@ func TestAudit_MultiCommandMerge(t *testing.T) {
 
 // TestAudit_ExfilRedirectFalsePositive verifies the fuzz-found false positive is fixed.
 func TestAudit_ExfilRedirectFalsePositive(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -128,7 +129,7 @@ func TestAudit_ExfilRedirectFalsePositive(t *testing.T) {
 
 // TestAudit_ExfilRedirectRealAttack verifies real exfil-redirect is caught.
 func TestAudit_ExfilRedirectRealAttack(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

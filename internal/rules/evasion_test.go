@@ -11,10 +11,9 @@ import (
 func newEvasionTestEngine(t *testing.T) *Engine {
 	t.Helper()
 	normalizer := NewNormalizerWithEnv("/home/user", "/home/user/project", nil)
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{
+	engine, err := NewEngineWithNormalizer(context.Background(), nil, EngineConfig{
 		UserRulesDir:   "",
 		DisableBuiltin: false,
-		DisableDLP:     true, // DLP not relevant for evasion tests
 	}, normalizer)
 	if err != nil {
 		t.Fatalf("engine init: %v", err)

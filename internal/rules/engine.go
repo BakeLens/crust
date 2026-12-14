@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/BakeLens/crust/internal/dlp"
 	"github.com/BakeLens/crust/internal/logger"
 	"github.com/BakeLens/crust/internal/pathutil"
 	"github.com/BakeLens/crust/internal/rules/pwsh"
@@ -73,7 +75,7 @@ type Engine struct {
 	normalizer *Normalizer
 	loader     *Loader
 	preFilter  *PreFilter
-	dlpScanner *DLPScanner
+	dlpScanner *dlp.Scanner
 
 	// Configuration
 	config EngineConfig
@@ -102,7 +104,6 @@ type Engine struct {
 type EngineConfig struct {
 	UserRulesDir        string
 	DisableBuiltin      bool
-	DisableDLP          bool // Skip DLP scanning via gitleaks library (useful in fuzz/unit tests)
 	SubprocessIsolation bool // Isolate shell interpreter in a subprocess for crash safety
 
 	// PreChecker runs at step 1 on the original arguments.
@@ -131,18 +132,19 @@ var _ RuleEvaluator = (*Engine)(nil)
 // ReloadCallback is called after rules are reloaded
 type ReloadCallback func(rules []Rule)
 
-// NewEngine creates a new path-based rule engine.
+// NewEngine creates a new path-based rule engine. Pass nil for newScanner
+// to use only the built-in pattern and crypto checks.
 // The context controls the lifetime of worker subprocesses (shell, pwsh);
 // canceling it terminates those subprocesses.
-func NewEngine(ctx context.Context, cfg EngineConfig) (*Engine, error) {
-	return NewEngineWithNormalizer(ctx, cfg, NewNormalizer())
+func NewEngine(ctx context.Context, newScanner dlp.Factory, cfg EngineConfig) (*Engine, error) {
+	return NewEngineWithNormalizer(ctx, newScanner, cfg, NewNormalizer())
 }
 
 // NewEngineWithNormalizer creates a new engine with a custom normalizer.
 // The normalizer is used from the start so $HOME in YAML rules expands
 // to the normalizer's home directory before pattern compilation.
 // The context controls the lifetime of worker subprocesses.
-func NewEngineWithNormalizer(ctx context.Context, cfg EngineConfig, normalizer *Normalizer) (*Engine, error) {
+func NewEngineWithNormalizer(ctx context.Context, newScanner dlp.Factory, cfg EngineConfig, normalizer *Normalizer) (*Engine, error) {
 	loader := NewLoader(cfg.UserRulesDir)
 
 	// Build extractor env that matches normalizer so shell interpreter
@@ -153,9 +155,16 @@ func NewEngineWithNormalizer(ctx context.Context, cfg EngineConfig, normalizer *
 		extEnv["HOME"] = h
 	}
 
-	dlp, err := newDLPScanner(cfg.DisableDLP)
-	if err != nil {
-		return nil, fmt.Errorf("DLP init: %w", err)
+	var scanner *dlp.Scanner
+	if newScanner != nil {
+		var err error
+		scanner, err = newScanner()
+		if err != nil {
+			return nil, fmt.Errorf("DLP init: %w", err)
+		}
+		if scanner == nil {
+			return nil, errors.New("DLP init: factory returned a nil scanner")
+		}
 	}
 
 	e := &Engine{
@@ -163,7 +172,7 @@ func NewEngineWithNormalizer(ctx context.Context, cfg EngineConfig, normalizer *
 		normalizer: normalizer,
 		loader:     loader,
 		preFilter:  NewPreFilter(),
-		dlpScanner: dlp,
+		dlpScanner: scanner,
 		config:     cfg,
 		preChecker: cfg.PreChecker,
 		hitCounts:  make(map[string]*int64),
@@ -246,7 +255,6 @@ func NewTestEngine(rules []Rule) (*Engine, error) {
 		normalizer: NewNormalizer(),
 		loader:     NewLoader(""),
 		preFilter:  NewPreFilter(),
-		dlpScanner: &DLPScanner{},
 		config:     EngineConfig{DisableBuiltin: true},
 		hitCounts:  make(map[string]*int64),
 	}

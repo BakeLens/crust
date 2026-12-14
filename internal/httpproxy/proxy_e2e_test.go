@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/eventlog"
 	"github.com/BakeLens/crust/internal/rules"
 	"github.com/BakeLens/crust/internal/security"
@@ -34,7 +35,7 @@ func setupSecurityWithStorage(t *testing.T, yamlRules string) (*security.Interce
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   tempDir,
 		DisableBuiltin: true,
 	})

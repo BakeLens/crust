@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"runtime"
 	"testing"
+
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 )
 
 // TestEnvDB_UnixLinkerVars verifies that platform-specific linker env vars
 // are correctly detected on their target OS and skipped on others.
 func TestEnvDB_UnixLinkerVars(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -51,7 +53,7 @@ func TestEnvDB_UnixLinkerVars(t *testing.T) {
 // TestEnvDB_WindowsVarsSkippedOnUnix verifies Windows-only env vars
 // are correctly skipped on Unix.
 func TestEnvDB_WindowsVarsSkippedOnUnix(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -78,7 +80,7 @@ func TestEnvDB_WindowsVarsSkippedOnUnix(t *testing.T) {
 // TestEnvDB_CrossPlatformVarsAlwaysBlocked verifies that OS="all" env vars
 // are blocked on any Unix platform.
 func TestEnvDB_CrossPlatformVarsAlwaysBlocked(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

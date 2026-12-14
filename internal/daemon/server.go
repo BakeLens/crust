@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BakeLens/crust/internal/config"
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/httpproxy"
 	"github.com/BakeLens/crust/internal/logger"
 	"github.com/BakeLens/crust/internal/protect"
@@ -123,7 +124,6 @@ func RunServer(scfg ServerConfig) error {
 	defer engineCancel()
 
 	// Initialize rules engine
-	var ruleWatcher *rules.Watcher
 	rulesDir := cfg.Rules.UserDir
 	if rulesDir == "" {
 		rulesDir = rules.DefaultUserRulesDir()
@@ -139,23 +139,19 @@ func RunServer(scfg ServerConfig) error {
 		}
 
 		var err error
-		ruleEngine, err = rules.NewEngine(engineCtx, engineCfg)
+		ruleEngine, err = rules.NewEngine(engineCtx, gitleaks.New, engineCfg)
 		if err != nil {
 			return fmt.Errorf("failed to initialize rules engine: %w", err)
 		}
 
 		log.Info("Rules engine: %d rules loaded", ruleEngine.RuleCount())
 
-		if cfg.Rules.Watch {
-			ruleWatcher, err = rules.NewWatcher(ruleEngine)
+		if cfg.Rules.Watch && rulesDir != "" {
+			watcher, err := watchRules(ruleEngine)
 			if err != nil {
-				log.Warn("Failed to create rule watcher: %v", err)
+				log.Warn("Failed to watch rule directory: %v", err)
 			} else {
-				if err := ruleWatcher.Start(); err != nil {
-					log.Warn("Failed to start rule watcher: %v", err)
-				} else {
-					defer func() { _ = ruleWatcher.Stop() }()
-				}
+				defer watcher.stop()
 			}
 		}
 	}

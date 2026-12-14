@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/eventlog"
 	"github.com/BakeLens/crust/internal/message"
 	"github.com/BakeLens/crust/internal/rules"
@@ -111,7 +112,7 @@ func setupTestRulesDir(t *testing.T, rulesYAML string) string {
 func createTestInterceptor(t *testing.T, rulesYAML string) *Interceptor {
 	t.Helper()
 	tempDir := setupTestRulesDir(t, rulesYAML)
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   tempDir,
 		DisableBuiltin: true,
 	})
@@ -1248,7 +1249,7 @@ func FuzzInterceptAnthropicResponse(f *testing.F) {
 	if err := os.WriteFile(filepath.Join(rulesDir, "fuzz-rules.yaml"), []byte(blockBashYAML), 0644); err != nil {
 		f.Fatalf("Failed to write fuzz rules: %v", err)
 	}
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   rulesDir,
 		DisableBuiltin: true,
 	})

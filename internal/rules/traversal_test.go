@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 )
 
 // TestPathTraversal_BlocksProtectedTargets verifies that ../ traversal
 // targeting protected files is caught by existing rules via suffix stripping.
 func TestPathTraversal_BlocksProtectedTargets(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -73,7 +75,7 @@ func TestPathTraversal_BlocksProtectedTargets(t *testing.T) {
 // TestPathTraversal_AllowsLegitimateRelativePaths verifies that normal
 // relative paths in dev workflows are NOT blocked.
 func TestPathTraversal_AllowsLegitimateRelativePaths(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -115,7 +117,7 @@ func TestPathTraversal_AllowsLegitimateRelativePaths(t *testing.T) {
 
 // TestPathTraversal_URLEncoded verifies URL-encoded traversal is caught.
 func TestPathTraversal_URLEncoded(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

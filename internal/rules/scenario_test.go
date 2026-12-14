@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"gopkg.in/yaml.v3"
 )
 
@@ -53,7 +54,7 @@ func createEngineWithBuiltinRules(t *testing.T) *Engine {
 	t.Helper()
 
 	normalizer := NewNormalizerWithEnv("/home/user", "/home/user/project", nil)
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{
+	engine, err := NewEngineWithNormalizer(context.Background(), gitleaks.New, EngineConfig{
 		UserRulesDir:   "", // No user rules
 		DisableBuiltin: false,
 	}, normalizer)

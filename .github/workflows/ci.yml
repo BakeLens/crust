@@ -284,16 +284,25 @@ jobs:
           GOWORK: "off"
         run: |
           root="$PWD"
-          cd "$(mktemp -d)"
-          go mod init example.org/consumer
-          go mod edit -require=github.com/BakeLens/crust@v0.0.0 -replace="github.com/BakeLens/crust=$root"
-          cp "$root/sdk/sdk_test.go" "$root/go.sum" .
-          go test -mod=mod .
-          go list -deps github.com/BakeLens/crust/sdk > deps.txt
-          if grep -E '^github.com/(BakeLens/crust/internal/(cli|api|tui|telemetry|daemon)|charmbracelet/bubbletea|mutecomm/go-sqlcipher|zalando/go-keyring)(/|$)' deps.txt; then
-            echo "Unexpected application dependency in the Go SDK"
-            exit 1
-          fi
+          for pkg in github.com/BakeLens/crust/sdk{,/lite}; do
+            cd "$(mktemp -d)"
+            go mod init example.org/consumer
+            go mod edit -require=github.com/BakeLens/crust@v0.0.0 -replace="github.com/BakeLens/crust=$root"
+            cp "$root/go.sum" .
+            for test in sdk_test.go config_test.go; do
+              sed "s|\"github.com/BakeLens/crust/sdk\"|sdk \"$pkg\"|" "$root/sdk/$test" > "$test"
+            done
+            go test -mod=mod .
+            go list -deps "$pkg" > deps.txt
+            if grep -E '^testing$|^github.com/(BakeLens/crust/internal/(cli|api|tui|telemetry|daemon)|charmbracelet/bubbletea|mutecomm/go-sqlcipher|zalando/go-keyring)(/|$)' deps.txt; then
+              echo "Unexpected application or test dependency in $pkg"
+              exit 1
+            fi
+            if [[ "$pkg" == */lite ]] && grep -E '^github.com/(charmbracelet|zricethezav/gitleaks|fsnotify|mholt/archives|spf13/viper)(/|$)' deps.txt; then
+              echo "Unexpected heavy dependency in $pkg"
+              exit 1
+            fi
+          done
 
       - name: Build (pure Go, no CGO)
         run: CGO_ENABLED=0 go build -tags libcrust ./internal/... ./pkg/...
