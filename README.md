@@ -248,7 +248,9 @@ Crust ships with **44 security rules** (41 locked, 3 user-disablable) and **51 D
 
 All rules are open source: [`internal/rules/builtin/security.yaml`](internal/rules/builtin/security.yaml) (path rules), [`internal/rules/dlp.go`](internal/rules/dlp.go) (DLP patterns), and [`internal/rules/dlp_crypto.go`](internal/rules/dlp_crypto.go) (crypto key detection)
 
-These defenses are validated against [**144 real-world CVEs**](docs/cve-tracker.md) affecting Cursor, GitHub Copilot, Claude Code, OpenAI Codex CLI, and other AI agents — including prompt injection, config hijacking, env var poisoning, and token exfiltration attacks.
+<!-- BEGIN generated advisories -->
+The [advisory tracker](docs/cve-tracker.md) lists **144 assessed advisories and incidents** (91 full, 24 partial, 29 outside Crust’s scope). See the [reference table](docs/cve-reference.md) for individual assessments and related tests.
+<!-- END generated advisories -->
 
 ### Custom Rules
 
