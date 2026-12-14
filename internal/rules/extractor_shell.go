@@ -183,10 +183,6 @@ func (e *Extractor) extractBashCommand(info *ExtractedInfo) {
 	for _, cmd := range cmds {
 		extractPSEnvVars(cmd, info)
 	}
-
-	// NOTE: unparseable commands are NOT flagged evasive. OS sandboxing
-	// provides the ultimate enforcement layer, and blocking parse failures
-	// causes false positives on legitimate but unusual shell syntax.
 }
 
 // shellInterpreters are commands that accept a -c flag with a shell command string
@@ -1561,63 +1557,52 @@ func collectInnerStmts(stmt *syntax.Stmt) []*syntax.Stmt {
 	return inner
 }
 
-// defuseStmt creates a shallow copy of an unsafe statement with dangerous
-// features removed: Background cleared, unsupported redirects stripped. If the
-// resulting stmt still triggers nodeHasUnsafe (e.g., it still contains ProcSubst in
-// CallExpr args), returns nil — the caller should use AST fallback instead.
-//
-// Redirect filtering strips ops that the interpreter doesn't execute (returns
-// error instead of running the command). This is for correctness, not crash
-// prevention — panics were fixed in mvdan.cc/sh v3.13.1-0.20260321.
-func defuseStmt(stmt *syntax.Stmt) *syntax.Stmt {
-	defused := *stmt // shallow copy
+// defuseStmt prepares a foreground copy for the dry runner. Keep the
+// original AST intact for fallback and return any redirects removed from
+// the copy so their paths can be attached to the interpreted command.
+func defuseStmt(stmt *syntax.Stmt) (*syntax.Stmt, []*syntax.Redirect) {
+	defused := *stmt
 	defused.Background = false
 	defused.Coprocess = false
-
-	// Filter redirects to keep only interpreter-supported ones.
-	// Uses interpSupportsRedirect for consistency with nodeHasUnsafe.
-	var safeRedirs []*syntax.Redirect
+	defused.Redirs = nil
+	var stripped []*syntax.Redirect
 	for _, r := range stmt.Redirs {
 		if interpSupportsRedirect(r) {
-			safeRedirs = append(safeRedirs, r)
+			defused.Redirs = append(defused.Redirs, r)
+		} else {
+			stripped = append(stripped, r)
 		}
 	}
-	defused.Redirs = safeRedirs
-
-	// CoprocClause is the Cmd itself — can't defuse, need inner extraction.
-	if _, ok := defused.Cmd.(*syntax.CoprocClause); ok {
-		return nil
-	}
-
 	if nodeHasUnsafe(&defused) {
-		return nil // still has ProcSubst in args, etc.
+		return nil, nil
 	}
-	return &defused
+	return &defused, stripped
 }
 
-// mergeRedirPaths merges redirect paths from stripped redirects (those in
-// stmt.Redirs but not in keptRedirs) into the target parsedCommand.
-func mergeRedirPaths(target *parsedCommand, stmt *syntax.Stmt, keptRedirs []*syntax.Redirect) {
-	kept := make(map[*syntax.Redirect]bool, len(keptRedirs))
-	for _, r := range keptRedirs {
-		kept[r] = true
-	}
-	for _, r := range stmt.Redirs {
-		if kept[r] || r.Word == nil {
+// addRedirects records literal targets in source order. The full AST path
+// also retains numeric inputs and here-strings. When supplementing a runner
+// result, only restore file paths from stripped redirects.
+func (pc *parsedCommand) addRedirects(redirs []*syntax.Redirect, stripped bool) {
+	for _, r := range redirs {
+		if r.Word == nil {
 			continue
 		}
 		p := wordToLiteral(r.Word)
-		if p == "" || isBareFileDescriptor(p) {
+		if p == "" {
 			continue
 		}
 		switch r.Op {
-		case syntax.RdrClob, syntax.AppClob, syntax.RdrAllClob, syntax.AppAllClob,
-			syntax.RdrAll, syntax.AppAll, syntax.RdrOut, syntax.AppOut:
-			target.RedirPaths = append(target.RedirPaths, p)
-		case syntax.RdrIn, syntax.RdrInOut:
-			target.RedirInPaths = append(target.RedirInPaths, p)
-		case syntax.DplIn, syntax.DplOut, syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc:
-			// fd duplications and heredocs — not file paths
+		case syntax.RdrOut, syntax.AppOut, syntax.RdrAll, syntax.AppAll,
+			syntax.RdrClob, syntax.AppClob, syntax.RdrAllClob, syntax.AppAllClob:
+			if !isBareFileDescriptor(p) {
+				pc.RedirPaths = append(pc.RedirPaths, p)
+			}
+		case syntax.RdrIn, syntax.RdrInOut, syntax.WordHdoc:
+			if !stripped || (r.Op != syntax.WordHdoc && !isBareFileDescriptor(p)) {
+				pc.RedirInPaths = append(pc.RedirInPaths, p)
+			}
+		case syntax.DplIn, syntax.DplOut, syntax.Hdoc, syntax.DashHdoc:
+			// Descriptor duplication and heredoc delimiters have no file path.
 		}
 	}
 }
@@ -1645,32 +1630,6 @@ func extractFromAST(file *syntax.File, skipInner bool) []parsedCommand {
 			return true
 		}
 
-		// Extract redirect paths from the statement.
-		var redirOut, redirIn []string
-		for _, r := range stmt.Redirs {
-			if r.Word == nil {
-				continue
-			}
-			p := wordToLiteral(r.Word)
-			if p == "" {
-				continue
-			}
-			switch r.Op {
-			case syntax.RdrOut, syntax.AppOut, syntax.RdrAll, syntax.AppAll,
-				syntax.RdrClob, syntax.AppClob, syntax.RdrAllClob, syntax.AppAllClob:
-				// Output redirects (>, >>, &>, &>>, >|, >>|, &>|, &>>|).
-				// Skip bare fd numbers (e.g., >&0, >1) — these are fd
-				// duplications, not file paths.
-				if !isBareFileDescriptor(p) {
-					redirOut = append(redirOut, p)
-				}
-			case syntax.RdrIn, syntax.RdrInOut, syntax.WordHdoc:
-				redirIn = append(redirIn, p)
-			case syntax.DplIn, syntax.DplOut, syntax.Hdoc, syntax.DashHdoc:
-				// fd duplications and heredocs — not file paths
-			}
-		}
-
 		call, ok := stmt.Cmd.(*syntax.CallExpr)
 		if !ok || len(call.Args) == 0 {
 			return true // continue into nested structures (BinaryCmd, IfClause, etc.)
@@ -1681,11 +1640,8 @@ func extractFromAST(file *syntax.File, skipInner bool) []parsedCommand {
 			return true
 		}
 
-		pc := parsedCommand{
-			Name:         name,
-			RedirPaths:   redirOut,
-			RedirInPaths: redirIn,
-		}
+		pc := parsedCommand{Name: name}
+		pc.addRedirects(stmt.Redirs, false)
 		for _, w := range call.Args[1:] {
 			if s := wordToLiteral(w); s != "" {
 				pc.Args = append(pc.Args, s)
@@ -1999,14 +1955,9 @@ func (e *Extractor) parseShellCommandsExpand(cmd string, parentSymtab map[string
 	return res.cmds, res.sym
 }
 
-// runShellFile runs a pre-parsed, simplified shell AST through a hybrid
-// interpreter + AST extraction pipeline. It partitions statements into safe
-// (interpretable) and unsafe (AST-fallback) groups, runs the interpreter on
-// safe stmts for full variable expansion, and recursively interprets inner
-// commands from ProcSubst/CoprocClause for maximum coverage.
-//
-// parentSymtab is merged for propagation across recursive sh -c parses.
-// The Runner is seeded with e.env for real environment values (e.g., $HOME).
+// runShellFile interprets a whole script when possible. For mixed scripts
+// it processes each statement in order and carries variable assignments
+// forward, including assignments that produced no commands.
 func (e *Extractor) runShellFile(file *syntax.File, parentSymtab map[string]string) (res shellExecResult) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -2017,36 +1968,28 @@ func (e *Extractor) runShellFile(file *syntax.File, parentSymtab map[string]stri
 		}
 	}()
 
-	// Check if any unsafe stmts exist; if not, fast path through interpreter.
-	hasUnsafe := false
-	for _, stmt := range file.Stmts {
+	// Classify each original statement once. Allocate only on the hybrid path.
+	var needsFallback []bool
+	for i, stmt := range file.Stmts {
 		if nodeHasUnsafe(stmt) {
-			hasUnsafe = true
-			break
+			if needsFallback == nil {
+				needsFallback = make([]bool, len(file.Stmts))
+			}
+			needsFallback[i] = true
 		}
 	}
-
-	// Fast path: all safe — run entire file through interpreter (unchanged behavior).
-	if !hasUnsafe {
+	if needsFallback == nil {
 		return e.runShellFileInterp(file, parentSymtab)
 	}
 
-	// --- Hybrid path: some or all stmts are unsafe ---
-	//
-	// IMPORTANT: Process statements in their ORIGINAL ORDER to preserve variable
-	// assignment semantics. Batching all safe stmts first would break scripts like
-	// "A=/secret 1>&2; cat $A" where $A is set in an unsafe stmt but consumed by
-	// a safe stmt that appears later — running safe stmts first means cat $A would
-	// see $A="" and the protected path would be missed.
 	symtab := make(map[string]string)
 	maps.Copy(symtab, parentSymtab) // safe even if parentSymtab is nil
 	var allCmds []parsedCommand
 
-	for _, stmt := range file.Stmts {
-		if !nodeHasUnsafe(stmt) {
-			// Safe: run through interpreter, propagate symtab.
-			f := &syntax.File{Stmts: []*syntax.Stmt{stmt}}
-			res := e.runShellFileInterp(f, symtab)
+	for i, stmt := range file.Stmts {
+		singleFile := &syntax.File{Stmts: []*syntax.Stmt{stmt}}
+		if !needsFallback[i] {
+			res := e.runShellFileInterp(singleFile, symtab)
 			if res.panicked {
 				return shellExecResult{sym: symtab, panicked: true}
 			}
@@ -2055,44 +1998,23 @@ func (e *Extractor) runShellFile(file *syntax.File, parentSymtab map[string]stri
 			continue
 		}
 
-		// Unsafe stmt: try three strategies in order.
-
-		// Strategy (a): defuse (strip background/unsupported redirects) and
-		// interpret. Accept even zero-cmd results: pure assignments (e.g.,
-		// "A=/secret 1>&2") produce no commands but DO update the symtab —
-		// crucial for subsequent "cat $A" stmts to see the variable binding.
-		//
-		// After interpreting the defused copy, also extract redirect paths
-		// from any stripped redirects via AST extraction on the original
-		// statement, so paths like ">| /tmp/out" are not lost.
-		if defused := defuseStmt(stmt); defused != nil {
-			defusedFile := &syntax.File{Stmts: []*syntax.Stmt{defused}}
-			defusedRes := e.runShellFileInterp(defusedFile, symtab)
-			if !defusedRes.panicked {
-				maps.Copy(symtab, defusedRes.sym)
-				if len(defusedRes.cmds) > 0 {
-					allCmds = append(allCmds, defusedRes.cmds...)
-					// Merge redirect paths from stripped redirects into
-					// the last interpreted command so paths like
-					// ">| /tmp/out" are not lost.
-					if len(stmt.Redirs) != len(defused.Redirs) {
-						last := &allCmds[len(allCmds)-1]
-						mergeRedirPaths(last, stmt, defused.Redirs)
-					}
+		if defused, stripped := defuseStmt(stmt); defused != nil {
+			f := &syntax.File{Stmts: []*syntax.Stmt{defused}}
+			res := e.runShellFileInterp(f, symtab)
+			if !res.panicked {
+				maps.Copy(symtab, res.sym)
+				if len(res.cmds) > 0 {
+					allCmds = append(allCmds, res.cmds...)
+					allCmds[len(allCmds)-1].addRedirects(stripped, true)
 					continue
 				}
-				// Zero commands: pure assignment or bare redirect.
-				// Pure assignments (no stripped redirects) updated symtab
-				// above — done. Bare redirects (e.g., "7>A") fall through
-				// to strategy (b) for AST extraction.
-				if len(stmt.Redirs) == len(defused.Redirs) {
-					continue // pure assignment, symtab updated
+				if len(stripped) == 0 {
+					continue // Assignment only. Bare redirects still need the AST.
 				}
 			}
 		}
 
-		// Strategy (b): AST outer + interpret inner ProcSubst/CoprocClause stmts.
-		singleFile := &syntax.File{Stmts: []*syntax.Stmt{stmt}}
+		// Read the outer command statically and handle inner commands separately.
 		allCmds = append(allCmds, extractFromAST(singleFile, true)...)
 
 		for _, inner := range collectInnerStmts(stmt) {
