@@ -268,8 +268,8 @@ type Plugin interface {
 // Executor runs commands under OS-level enforcement
 // (per-process, at most one, owns command execution).
 type Executor interface {
+    processwrap.Wrapper // Available and Wrap
     Name() string
-    Available() bool
     Exec(ctx context.Context, cmd []string, policy json.RawMessage) (*ExecResult, error)
 }
 ```
@@ -294,7 +294,7 @@ If a `ProcessPlugin`'s external process crashes or times out during IPC, it is k
 
 The [daemon](../internal/security/manager_init.go) and [libcrust](../pkg/libcrust/libcrust.go) create a registry with [`InitDefaultRegistry`](../internal/plugin/registry.go). It registers the sandbox plugin and executor when the backing binary is available.
 
-[`WirePluginPostChecker`](../internal/plugin/wire.go) installs the callback on the engine. The callback builds a request from the tool call, extracted fields and rule snapshots, then gives the registry a five-second timeout. Callers that share that engine use the same callback. The standalone [Go SDK](../sdk/README.md) does not install it.
+[`WirePluginPostChecker`](../internal/plugin/wire.go) installs the callback on the engine. The callback checks the registry on each call so plugins can register later. An empty registry skips the rule snapshot and timeout. Otherwise, the callback builds a request from the tool call, extracted fields and rule snapshots, then gives the registry a five-second timeout. Callers that share that engine use the same callback. The standalone [Go SDK](../sdk/README.md) does not install it.
 
 ### Sandbox plugin
 

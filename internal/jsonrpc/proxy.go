@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/BakeLens/crust/internal/logger"
+	"github.com/BakeLens/crust/internal/processwrap"
 	"github.com/BakeLens/crust/internal/rules"
 )
 
@@ -35,18 +36,6 @@ type PipeConfig struct {
 	Observer MessageObserver
 }
 
-// WrapResult holds the command and handshake data returned by a ProcessWrapper.
-type WrapResult struct {
-	Cmd       *exec.Cmd // child process to start
-	Handshake []byte    // JSON-RPC request line to write to stdin after Start
-}
-
-// ProcessWrapper can wrap a command in OS-level enforcement (e.g., sandbox).
-type ProcessWrapper interface {
-	Available() bool
-	Wrap(ctx context.Context, cmd []string, policy json.RawMessage) *WrapResult
-}
-
 // ProxyConfig describes how to run the stdio proxy.
 type ProxyConfig struct {
 	// Log is the logger to use. Each caller passes its own prefixed logger.
@@ -61,7 +50,7 @@ type ProxyConfig struct {
 	ExtraLogLines []string
 	// Wrapper optionally wraps the child process under OS-level enforcement
 	// (e.g., sandbox). If nil or !Available(), the child runs unwrapped.
-	Wrapper ProcessWrapper
+	Wrapper processwrap.Wrapper
 	// WrapperPolicy is the JSON policy passed to Wrapper.Wrap(). Ignored if
 	// Wrapper is nil.
 	WrapperPolicy json.RawMessage
