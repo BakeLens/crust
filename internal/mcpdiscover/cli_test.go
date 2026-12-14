@@ -44,7 +44,7 @@ url = "https://example.org"
 			if err := os.WriteFile(path, []byte(data), 0600); err != nil {
 				t.Fatal(err)
 			}
-			for i := 0; i < 2; i++ {
+			for i := range 2 {
 				servers, err := parseConfigFile(path, c)
 				if err != nil || len(servers) != 2 {
 					t.Fatalf("discover %v: %v", servers, err)

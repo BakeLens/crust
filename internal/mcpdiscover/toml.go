@@ -3,6 +3,7 @@ package mcpdiscover
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 
@@ -122,7 +123,7 @@ func patchTOMLConfigFile(path string, client ClientDef, crustBin string) (int, e
 			start := int(key.Offset + key.Length - n.Raw.Offset)
 			pos := bytes.IndexByte(raw[start:], '[')
 			if pos < 0 {
-				return 0, fmt.Errorf("expected TOML args array")
+				return 0, errors.New("expected TOML args array")
 			}
 			offset := int(n.Raw.Offset) + start + pos + 1
 			out.Write(data[last:offset])
