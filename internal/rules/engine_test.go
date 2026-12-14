@@ -1204,3 +1204,33 @@ func TestCompileMatchPattern_CaseInsensitivePathAndHost(t *testing.T) {
 		}
 	})
 }
+
+func TestValidateContentScanCount(t *testing.T) {
+	scanner, err := NewDLPScanner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := Engine{dlpScanner: scanner}
+	for _, tc := range []struct {
+		name, content, raw string
+		want               int64
+	}{
+		{"same", `{"label":"draft"}`, `{"label":"draft"}`, 1},
+		{"same after normalization", `{"label":"Ａ"}`, `{"label":"A"}`, 1},
+		{"different", "draft", `{"label":"draft"}`, 2},
+		{"JSON only", "", `{"label":"draft"}`, 1},
+		{"empty", "", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before, _ := scanner.Stats()
+			info := CallIR{Content: tc.content, RawJSON: tc.raw}
+			if m := engine.validateContent(&info); m != nil {
+				t.Fatalf("unexpected match for ordinary text: %s", m.RuleName)
+			}
+			after, _ := scanner.Stats()
+			if got := after - before; got != tc.want {
+				t.Fatalf("got %d scans, want %d", got, tc.want)
+			}
+		})
+	}
+}

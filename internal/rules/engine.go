@@ -487,10 +487,9 @@ func (e *Engine) validateContent(info *CallIR) *MatchResult {
 		}
 	}
 
-	// Step 11: DLP — detect API keys/tokens in all operations.
-	// Scan Content first (clean text, better for structured patterns like FHIR).
-	// Then scan RawJSON to catch secrets in non-content fields.
-	if m := e.ScanDLP(info.Content); m != nil {
+	// Step 11 scans extracted content first, then any distinct JSON envelope.
+	// Compare after normalization so equivalent inputs share a scan.
+	if m := e.ScanDLP(info.Content); m != nil || info.Content == info.RawJSON {
 		return m
 	}
 	return e.ScanDLP(info.RawJSON)

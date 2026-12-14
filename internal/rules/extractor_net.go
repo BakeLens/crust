@@ -169,6 +169,10 @@ func extractHostFromURL(rawURL string) string {
 		return ""
 	}
 
+	return normalizedURLHost(u)
+}
+
+func normalizedURLHost(u *url.URL) string {
 	host := strings.ToLower(u.Hostname()) // strips port, handles [IPv6]
 	host = strings.TrimRight(host, ".")   // strip trailing dot (FQDN form)
 	return normalizeIPHost(host)
@@ -276,16 +280,6 @@ func normalizeIPHost(host string) string {
 		}
 	}
 	return host
-}
-
-// extractHostFromURLField extracts a host from a URL field value, handling both
-// scheme-prefixed URLs ("https://evil.com/path") and scheme-less ("evil.com/path").
-func extractHostFromURLField(s string) string {
-	host := extractHostFromURL(s)
-	if looksLikeHost(host) {
-		return host
-	}
-	return ""
 }
 
 // RebindingSuffixes lists DNS rebinding services that resolve embedded IPs.

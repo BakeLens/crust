@@ -3,7 +3,6 @@ package rules
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -98,12 +97,13 @@ var knownContentFields = []string{
 	// API responses). Combined with a path field, they falsely infer OpWrite.
 }
 
-// knownURLFields lists argument field names that typically contain URLs.
-// All entries are in normalized form (lowercase, no underscores/hyphens).
-var knownURLFields = []string{
-	"url", "uri", "endpoint", "baseurl", "apiurl",
+// WebFetch consumes "url" before commands and the remaining fields afterwards.
+var additionalURLFields = []string{
+	"uri", "endpoint", "baseurl", "apiurl",
 	"serverurl", "webhook", "callbackurl", "redirecturl",
 }
+
+var knownURLFields = append([]string{"url"}, additionalURLFields...)
 
 // knownCommandFields lists argument field names that typically contain shell commands.
 // All entries are in normalized form (lowercase, no underscores/hyphens).
@@ -227,16 +227,7 @@ func (c *CommandInfo) hasOperation(op Operation) bool {
 // NewExtractor creates a new Extractor with the default command database
 // and the current process environment for shell variable expansion.
 func NewExtractor() *Extractor {
-	env := make(map[string]string)
-	for _, e := range os.Environ() {
-		if key, value, ok := strings.Cut(e, "="); ok {
-			env[key] = value
-		}
-	}
-	return &Extractor{
-		commandDB: defaultCommandDB(),
-		env:       env,
-	}
+	return NewExtractorWithEnv(processEnv())
 }
 
 // NewExtractorWithEnv creates an Extractor with a custom environment.
