@@ -31,6 +31,52 @@ func TestWordToLiteralQuotedParts(t *testing.T) {
 	}
 }
 
+func TestHybridStatementOrder(t *testing.T) {
+	ext := NewExtractorWithEnv(nil)
+	cmds, _ := ext.parseShellCommandsExpand(
+		"F=first; cat $F; cat middle 3>log; F=last; cat $F; cat final 4<input", nil)
+	want := []string{"first", "middle", "last", "final"}
+	if len(cmds) != len(want) {
+		t.Fatalf("unexpected commands: %+v", cmds)
+	}
+	for i, arg := range want {
+		if cmds[i].Name != "cat" || !slices.Equal(cmds[i].Args, []string{arg}) {
+			t.Errorf("command %d = %+v, want cat %s", i, cmds[i], arg)
+		}
+	}
+	if !slices.Equal(cmds[1].RedirPaths, []string{"log"}) || !slices.Equal(cmds[3].RedirInPaths, []string{"input"}) {
+		t.Errorf("unexpected redirect paths: %+v", cmds)
+	}
+}
+
+func TestShellRedirectSources(t *testing.T) {
+	for _, tt := range []struct {
+		cmd                     string
+		staticIn, hybridIn, out []string
+	}{
+		{"cat 3<in 4>out 5>>more", []string{"in"}, []string{"in"}, []string{"out", "more"}},
+		{"cat 3<1 4>2", []string{"1"}, nil, nil},
+		{"cat 3<<<text", []string{"text"}, nil, nil},
+		{"cat 3<&0 4>&2", nil, nil, nil},
+	} {
+		t.Run(tt.cmd, func(t *testing.T) {
+			file, err := syntax.NewParser().Parse(strings.NewReader(tt.cmd), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			check := func(source string, cmds []parsedCommand, in []string) {
+				t.Helper()
+				if len(cmds) != 1 || !slices.Equal(cmds[0].RedirInPaths, in) || !slices.Equal(cmds[0].RedirPaths, tt.out) {
+					t.Errorf("%s got %+v, want inputs %q and outputs %q", source, cmds, in, tt.out)
+				}
+			}
+			check("AST", extractFromAST(file, false), tt.staticIn)
+			check("hybrid", NewExtractorWithEnv(nil).runShellFile(file, nil).cmds, tt.hybridIn)
+			check("original AST", extractFromAST(file, false), tt.staticIn)
+		})
+	}
+}
+
 // =============================================================================
 // TestASTFallbackEscapes: e2e tests for backslash escape handling when the
 // AST fallback path is used (nodeHasUnsafe triggers). Verifies that paths

@@ -788,16 +788,25 @@ func TestValidateContent_NormalCommand(t *testing.T) {
 	}
 }
 
-// TestValidateContent_NormalizesUnicode verifies step 7 normalizes before later checks.
+// Step 7 must normalize the full argument JSON even when Content is present.
 func TestValidateContent_NormalizesUnicode(t *testing.T) {
 	e := newMinimalEngine(t)
 	info := ExtractedInfo{
-		Command: "ls /tmp",
+		Command: "echo re\u200bport",
+		Content: "日报 Ａ",
+		RawJSON: `{"content":"日报 Ａ","label":"Ｂ"}`,
 	}
-	e.validateContent(&info)
-	// After validateContent, Command should be NFKC-normalized
-	if strings.ContainsRune(info.Command, 0x200B) {
-		t.Error("expected zero-width space to be stripped")
+	if m := e.validateContent(&info); m != nil {
+		t.Fatalf("unexpected match for ordinary text: %s", m.RuleName)
+	}
+	if info.Command != "echo report" {
+		t.Errorf("command still contains a zero-width space: %q", info.Command)
+	}
+	if info.Content != "日报 A" {
+		t.Errorf("unexpected normalized content: %q", info.Content)
+	}
+	if info.RawJSON != `{"content":"日报 A","label":"B"}` {
+		t.Errorf("unexpected normalized arguments: %q", info.RawJSON)
 	}
 }
 

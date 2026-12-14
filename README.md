@@ -62,7 +62,7 @@ Crust has five entry points — use one or combine them:
 | **ACP Stdio Proxy** | `crust wrap` | Wraps any [ACP](https://agentclientprotocol.com) agent, intercepting file reads, writes, and terminal commands before the IDE executes them. |
 | **Auto-detect** | `crust wrap` | Inspects both MCP and ACP methods simultaneously — use when you don't know which protocol a subprocess speaks. |
 
-All entry points apply the same [evaluation pipeline](docs/how-it-works.md) — self-protection, input sanitization, Unicode normalization, obfuscation detection, DLP secret scanning, path normalization, symlink resolution, and rule matching — each step in microseconds.
+The [evaluation pipeline](docs/how-it-works.md) handles input sanitization, Unicode normalization, obfuscation detection, secret scanning, path resolution and rule matching. The host application configures self-protection and plugin callbacks.
 
 All activity is logged locally to encrypted storage.
 
@@ -278,7 +278,7 @@ crust add-rule my-rules.yaml    # Rules active immediately (hot reload)
 
 ### Plugins
 
-Plugins are **late-stage protection layers** that run after the built-in 17-step evaluation pipeline. When the engine allows a tool call, it passes through registered plugins before returning the final verdict. Plugins can implement sandboxing, rate limiting, audit logging, or custom policy enforcement.
+On engines configured with plugins, [step 17](docs/plugins.md#overview) runs the plugin checks when no earlier check matched. Plugins can implement sandboxing, rate limiting, audit logging, or custom policy enforcement.
 
 Plugins communicate over a **JSON wire protocol** (newline-delimited JSON over stdin/stdout) — write them in **any language**: Python, Go, Rust, Node.js, etc.
 

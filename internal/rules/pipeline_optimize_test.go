@@ -7,39 +7,8 @@ import (
 	"testing"
 )
 
-// =============================================================================
-// Finding 1: NormalizeUnicode — RawJSON skipped when Content is set (FIXED)
-// Step 4 now only normalizes RawJSON when Content is empty.
-// =============================================================================
-
-// TestFinding_UnicodeNormalizesLargeRawJSON verifies that for Write calls,
-// RawJSON is a superset of Content. Step 4 now skips RawJSON normalization
-// when Content is set, avoiding 2x Unicode work.
-func TestFinding_UnicodeNormalizesLargeRawJSON(t *testing.T) {
-	bigContent := strings.Repeat("x", 100_000)
-	args, _ := json.Marshal(map[string]string{
-		"file_path": "/tmp/test.txt",
-		"content":   bigContent,
-	})
-
-	ext := NewExtractor()
-	info := ext.Extract("Write", args)
-
-	if info.Content == "" {
-		t.Fatal("expected Content to be extracted from Write tool")
-	}
-	if info.RawJSON == "" {
-		t.Fatal("expected RawJSON to be set")
-	}
-	// RawJSON always contains Content as a substring — normalizing both is redundant.
-	if len(info.RawJSON) < len(info.Content) {
-		t.Errorf("RawJSON (%d bytes) should be >= Content (%d bytes)",
-			len(info.RawJSON), len(info.Content))
-	}
-}
-
-// BenchmarkFinding_UnicodeRawJSONRedundancy compares content-only normalization
-// (current behavior) vs the old approach of normalizing both Content and RawJSON.
+// BenchmarkFinding_UnicodeRawJSONRedundancy measures the additional cost
+// of normalizing the full JSON alongside the extracted content.
 func BenchmarkFinding_UnicodeRawJSONRedundancy(b *testing.B) {
 	for _, size := range []int{1_000, 10_000, 100_000} {
 		content := strings.Repeat("hello world ", size/12)

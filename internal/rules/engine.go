@@ -81,10 +81,10 @@ type Engine struct {
 	// Stats
 	hitCounts map[string]*int64
 
-	// Pre-checker runs before the evaluation pipeline (e.g., self-protection).
+	// Pre-checker runs at step 1 for self-protection.
 	preChecker func(rawJSON string) *MatchResult
 
-	// Post-checker runs after the evaluation pipeline allows a tool call.
+	// Post-checker runs at step 17 if no earlier check matched.
 	// Used for late-stage plugins (sandbox, rate-limiter, etc.) that enforce
 	// additional constraints beyond the rule engine.
 	// Stored as atomic.Pointer to avoid data races between Evaluate (read)
@@ -105,14 +105,14 @@ type EngineConfig struct {
 	DisableDLP          bool // Skip DLP scanning via gitleaks library (useful in fuzz/unit tests)
 	SubprocessIsolation bool // Isolate shell interpreter in a subprocess for crash safety
 
-	// PreChecker is called before the evaluation pipeline (e.g., self-protection).
+	// PreChecker runs at step 1 on the original arguments.
 	// Injected at construction time to avoid circular imports with selfprotect.
 	PreChecker func(rawJSON string) *MatchResult
 
-	// PostChecker is called after the evaluation pipeline allows a tool call.
+	// PostChecker runs at step 17 if no earlier check matched.
 	// Used for late-stage plugins (sandbox, rate-limiter, etc.) that enforce
 	// additional constraints beyond the rule engine.
-	// Receives the tool call and extracted info; returns non-nil to block.
+	// A non-nil result becomes the final decision.
 	PostChecker func(call ToolCall, info ExtractedInfo) *MatchResult
 }
 
@@ -449,7 +449,7 @@ func (e *Engine) Evaluate(call ToolCall) MatchResult {
 	// Steps 15-16: Rule matching (operation-based + content-only fallback).
 	result := e.matchRules(&info, allPaths, call.Name)
 
-	// Step 17: Post-checker (plugins) — only consulted when rules allowed the call.
+	// Step 17: Post-checker (plugins) runs only when no rule matched.
 	if !result.Matched {
 		if pc := e.postChecker.Load(); pc != nil {
 			if m := (*pc)(call, info); m != nil {
@@ -591,7 +591,7 @@ func (e *Engine) matchRules(info *ExtractedInfo, allPaths []string, toolName str
 		}
 	}
 
-	// Step 16: Fallback content-only rules — matches raw JSON of any tool.
+	// Step 16: Fallback content-only rules can match any tool.
 	// Prefer Content (already normalized) over RawJSON.
 	contentForRules := info.Content
 	if contentForRules == "" {
