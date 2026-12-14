@@ -31,19 +31,19 @@ func NewNormalizer() *Normalizer {
 		workDir = ""
 	}
 
-	// Build environment map
-	env := make(map[string]string)
-	for _, e := range os.Environ() {
-		if key, value, ok := strings.Cut(e, "="); ok {
+	return NewNormalizerWithEnv(homeDir, workDir, processEnv())
+}
+
+// processEnv captures a fresh environment for each standalone constructor.
+func processEnv() map[string]string {
+	entries := os.Environ()
+	env := make(map[string]string, len(entries))
+	for _, entry := range entries {
+		if key, value, ok := strings.Cut(entry, "="); ok {
 			env[key] = value
 		}
 	}
-
-	return &Normalizer{
-		homeDir: pathutil.ToSlash(homeDir),
-		workDir: pathutil.ToSlash(workDir),
-		env:     env,
-	}
+	return env
 }
 
 // NewNormalizerWithEnv creates a Normalizer with custom home/work directories and environment.
@@ -257,15 +257,15 @@ func stripLeadingTraversal(p string) string {
 	return p
 }
 
-// urlDecodeDots decodes %2e sequences in paths to catch URL-encoded traversal.
+// Decode dots and separators only. Leave unrelated percent escapes intact.
+var encodedPathChars = strings.NewReplacer(
+	"%2e", ".", "%2E", ".",
+	"%2f", "/", "%2F", "/",
+	"%5c", "\\", "%5C", "\\",
+)
+
 func urlDecodeDots(p string) string {
-	// Only decode dot-related sequences to avoid breaking valid %XX in paths
-	r := strings.NewReplacer(
-		"%2e", ".", "%2E", ".",
-		"%2f", "/", "%2F", "/",
-		"%5c", "\\", "%5C", "\\",
-	)
-	return r.Replace(p)
+	return encodedPathChars.Replace(p)
 }
 
 // expandFileGlobs expands paths containing glob metacharacters against the

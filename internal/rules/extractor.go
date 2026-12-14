@@ -3,7 +3,6 @@ package rules
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -228,16 +227,7 @@ func (c *CommandInfo) hasOperation(op Operation) bool {
 // NewExtractor creates a new Extractor with the default command database
 // and the current process environment for shell variable expansion.
 func NewExtractor() *Extractor {
-	env := make(map[string]string)
-	for _, e := range os.Environ() {
-		if key, value, ok := strings.Cut(e, "="); ok {
-			env[key] = value
-		}
-	}
-	return &Extractor{
-		commandDB: defaultCommandDB(),
-		env:       env,
-	}
+	return NewExtractorWithEnv(processEnv())
 }
 
 // NewExtractorWithEnv creates an Extractor with a custom environment.
