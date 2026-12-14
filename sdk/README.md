@@ -1,0 +1,54 @@
+# Crust Go SDK
+
+Use `github.com/BakeLens/crust/sdk` to check a proposed tool call before your application runs it. The SDK is a package in the Crust Go module and currently requires Go 1.27.5 or later. It works with `CGO_ENABLED=0` and the default build tags.
+
+Install from a revision that contains the SDK. After the SDK lands on main, use the following command and commit the resolved version in your application's `go.mod`.
+
+```sh
+go get github.com/BakeLens/crust/sdk@main
+```
+
+## Example
+
+```go
+package main
+
+import (
+    "context"
+    "encoding/json"
+    "fmt"
+    "log"
+
+    "github.com/BakeLens/crust/sdk"
+)
+
+func main() {
+    engine, err := sdk.New(context.Background(), sdk.Config{})
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer engine.Close()
+
+    decision, err := engine.Evaluate(sdk.ToolCall{
+        Name:      "read_file",
+        Arguments: json.RawMessage(`{"path":"README.md"}`),
+    })
+    if err != nil {
+        log.Print(err)
+        return
+    }
+    if decision.Blocked() {
+        fmt.Println("Blocked by", decision.RuleName)
+        return
+    }
+    fmt.Println("No blocking rule matched")
+}
+```
+
+## Integration
+
+- Create an engine once and share it across goroutines. Keep its context alive until shutdown. Closing the engine waits for pending evaluations. Later calls return `sdk.ErrClosed`.
+- Set `Config.RulesYAML` to add an in-memory rules document for this engine. See the [tested example](sdk_test.go). Invalid rules make construction fail. The SDK does not watch a rules directory.
+- Supply a JSON object as the tool arguments. A nil argument slice means `{}`. Handle evaluation errors before using the decision. A match can request logging, an alert, or blocking.
+- The caller decides whether to execute the tool. The SDK uses the built-in rules and Gitleaks. It does not configure CLI plugins, patch agent settings, or start a proxy. The engine can write diagnostic logs to stderr and use a PowerShell helper on Windows.
+- Mobile applications can continue using [libcrust](../pkg/libcrust) with its existing JSON bindings and build tag.

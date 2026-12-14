@@ -278,6 +278,23 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Test SDK from a separate Go module without build tags
+        env:
+          CGO_ENABLED: "0"
+          GOWORK: "off"
+        run: |
+          root="$PWD"
+          cd "$(mktemp -d)"
+          go mod init example.org/consumer
+          go mod edit -require=github.com/BakeLens/crust@v0.0.0 -replace="github.com/BakeLens/crust=$root"
+          cp "$root/sdk/sdk_test.go" "$root/go.sum" .
+          go test -mod=mod .
+          go list -deps github.com/BakeLens/crust/sdk > deps.txt
+          if grep -E '^github.com/(BakeLens/crust/internal/(cli|api|tui|telemetry|daemon)|charmbracelet/bubbletea|mutecomm/go-sqlcipher|zalando/go-keyring)(/|$)' deps.txt; then
+            echo "Unexpected application dependency in the Go SDK"
+            exit 1
+          fi
+
       - name: Build (pure Go, no CGO)
         run: CGO_ENABLED=0 go build -tags libcrust ./internal/... ./pkg/...
 
