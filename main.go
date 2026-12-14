@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/earlyinit" // side-effect import: init() runs before bubbletea's via dependency order + lexicographic tie-breaking
 
 	"github.com/BakeLens/crust/internal/agentdetect"
@@ -826,7 +827,7 @@ func loadEngine(name string, cf commonFlags, subprocessIsolation bool) *rules.En
 		os.Exit(1)
 	}
 
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:        dir,
 		DisableBuiltin:      *cf.disableBuiltin || cfg.Rules.DisableBuiltin,
 		SubprocessIsolation: subprocessIsolation,

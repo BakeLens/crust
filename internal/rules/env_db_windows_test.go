@@ -6,13 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 )
 
 // TestEnvDB_WindowsSpecificVars verifies that Windows-only dangerous env vars
 // (COR_PROFILER, COMSPEC, etc.) are detected on Windows but would be skipped
 // on other platforms via OS filtering.
 func TestEnvDB_WindowsSpecificVars(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -71,7 +73,7 @@ func TestEnvDB_WindowsSpecificVars(t *testing.T) {
 // TestEnvDB_WindowsLinkerVarsSkippedOnWindows verifies that Linux-specific
 // linker vars (LD_PRELOAD, LD_AUDIT) are correctly skipped on Windows.
 func TestEnvDB_WindowsLinkerVarsSkipped(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -97,7 +99,7 @@ func TestEnvDB_WindowsLinkerVarsSkipped(t *testing.T) {
 // TestEnvDB_WindowsPowerShellEnvVars tests PowerShell-specific env var
 // assignment patterns that are common on Windows.
 func TestEnvDB_WindowsPowerShellEnvVars(t *testing.T) {
-	engine, err := NewEngine(context.Background(), EngineConfig{})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

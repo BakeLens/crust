@@ -49,9 +49,8 @@ func setupTestDaemon(t *testing.T) *testDaemon {
 	if err := os.MkdirAll(rulesDir, 0755); err != nil {
 		t.Fatalf("mkdir rules: %v", err)
 	}
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), nil, rules.EngineConfig{
 		UserRulesDir: rulesDir,
-		DisableDLP:   true, // not needed for lifecycle tests
 	})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)

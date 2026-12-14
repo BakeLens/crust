@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/rules"
 	"github.com/BakeLens/crust/internal/telemetry"
 	"github.com/BakeLens/crust/internal/types"
@@ -19,7 +20,7 @@ func createBenchInterceptor(b *testing.B) (*Interceptor, func()) {
 
 	tempDir := b.TempDir()
 
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   tempDir,
 		DisableBuiltin: false, // use builtin rules for realistic benchmarks
 	})
@@ -279,7 +280,7 @@ func BenchmarkNewInterceptor(b *testing.B) {
 	_ = os.WriteFile(rulePath, []byte("rules:\n  - block: \"**/.env\"\n"), 0644)
 
 	for b.Loop() {
-		engine, _ := rules.NewEngine(context.Background(), rules.EngineConfig{
+		engine, _ := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 			UserRulesDir:   tempDir,
 			DisableBuiltin: false,
 		})

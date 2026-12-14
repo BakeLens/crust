@@ -6,13 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/rules"
 	"github.com/BakeLens/crust/internal/telemetry"
 )
 
 func TestReloadReEvaluation_FlagsPreviouslyAllowed(t *testing.T) {
 	// Create engine with no user rules (everything allowed except builtins)
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		DisableBuiltin: true,
 	})
 	if err != nil {
@@ -69,7 +70,7 @@ rules:
 }
 
 func TestReloadReEvaluation_IgnoresAlreadyBlocked(t *testing.T) {
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		DisableBuiltin: true,
 	})
 	if err != nil {

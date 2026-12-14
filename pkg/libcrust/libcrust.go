@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/logger"
 	"github.com/BakeLens/crust/internal/plugin"
 	"github.com/BakeLens/crust/internal/rules"
@@ -76,7 +77,7 @@ func Init(userRulesDir string) error {
 	cfg := rules.EngineConfig{
 		UserRulesDir: userRulesDir,
 	}
-	e, err := rules.NewEngine(context.Background(), cfg)
+	e, err := rules.NewEngine(context.Background(), gitleaks.New, cfg)
 	if err != nil {
 		return fmt.Errorf("engine init: %w", err)
 	}

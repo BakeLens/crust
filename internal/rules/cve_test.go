@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/pathutil"
 )
 
@@ -17,7 +18,7 @@ import (
 // production configuration). Used by CVE tests to verify real defense.
 func newBuiltinEngine(t *testing.T) *Engine {
 	t.Helper()
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableBuiltin: false})
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("Failed to create builtin engine: %v", err)
 	}

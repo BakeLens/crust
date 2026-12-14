@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/eventlog"
 	"github.com/BakeLens/crust/internal/rules"
 	"github.com/BakeLens/crust/internal/selfprotect"
@@ -28,7 +29,7 @@ func setupAPIE2E(t *testing.T) (client *http.Client, interceptor *Interceptor, s
 
 	// 1. Rules engine with builtin rules + selfprotect pre-checker.
 	rulesDir = setupTestRulesDir(t, "")
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   rulesDir,
 		DisableBuiltin: false,
 		PreChecker:     selfprotect.Check,

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/rules"
 	"github.com/BakeLens/crust/internal/security"
 	"github.com/BakeLens/crust/internal/telemetry"
@@ -139,7 +140,7 @@ func setupInterceptor(t *testing.T, yamlRules string) *security.Interceptor {
 	if err := os.WriteFile(filepath.Join(dir, "rules.yaml"), []byte(yamlRules), 0644); err != nil {
 		t.Fatalf("write rules: %v", err)
 	}
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   dir,
 		DisableBuiltin: true,
 	})

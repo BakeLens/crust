@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/pathutil"
 )
 
@@ -17,7 +18,7 @@ const darwinOS = "darwin"
 func newTestEngine(t *testing.T) *Engine {
 	t.Helper()
 	normalizer := NewNormalizerWithEnv("/home/user", "/home/user/project", nil)
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), gitleaks.New, EngineConfig{}, normalizer)
 	if err != nil {
 		t.Fatalf("setup engine: %v", err)
 	}
@@ -211,7 +212,7 @@ func TestBypassFix_GlobInPath(t *testing.T) {
 	homeSlash := pathutil.ToSlash(home)
 
 	normalizer := NewNormalizerWithEnv(home, project, nil)
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), gitleaks.New, EngineConfig{}, normalizer)
 	if err != nil {
 		t.Fatalf("setup engine: %v", err)
 	}

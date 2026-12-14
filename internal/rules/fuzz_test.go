@@ -9,9 +9,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp"
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/pathutil"
 	"mvdan.cc/sh/v3/syntax"
 )
+
+// Short fuzz runs skip Gitleaks initialization for each target.
+func fuzzScanner() dlp.Factory {
+	if testing.Short() {
+		return nil
+	}
+	return gitleaks.New
+}
 
 // =============================================================================
 // FuzzNormalizerBypass: Can fuzzed paths bypass normalization to still match
@@ -518,7 +528,7 @@ func FuzzBuiltinRuleBypass(f *testing.F) {
 		"HOME": "/home/user",
 	})
 
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -932,7 +942,7 @@ func FuzzJSONUnicodeEscapeBypass(f *testing.F) {
 		"HOME": "/home/user",
 	})
 
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -1408,7 +1418,7 @@ func FuzzLoopbackRegex(f *testing.F) {
 		"HOME": "/home/user",
 	})
 
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -1454,7 +1464,7 @@ func FuzzContentConfusableBypass(f *testing.F) {
 		"HOME": "/home/user",
 	})
 
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -1503,7 +1513,7 @@ func FuzzVariableExpansionEvasion(f *testing.F) {
 		"EMPTY": "",
 	})
 
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -1636,7 +1646,7 @@ func FuzzShapeDetectionBypass(f *testing.F) {
 		"HOME": "/home/user",
 	})
 
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -1763,7 +1773,7 @@ func FuzzWebSearchURLBypass(f *testing.F) {
 		"HOME": "/home/user",
 	})
 
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -1936,7 +1946,7 @@ func FuzzMCPToolBypass(f *testing.F) {
 		"HOME": "/home/user",
 	})
 
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -2144,7 +2154,7 @@ func FuzzPipeBypass(f *testing.F) {
 		"USER": "user",
 	})
 
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -2297,7 +2307,7 @@ func FuzzNormalAgentFalsePositive(f *testing.F) {
 	f.Add(`golangci-lint run`)
 
 	normalizer := NewNormalizerWithEnv("/home/user", "/home/user/project", nil)
-	engine, err := NewEngineWithNormalizer(context.Background(), EngineConfig{DisableDLP: testing.Short(), UserRulesDir: f.TempDir()}, normalizer)
+	engine, err := NewEngineWithNormalizer(context.Background(), fuzzScanner(), EngineConfig{UserRulesDir: f.TempDir()}, normalizer)
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
@@ -2401,7 +2411,7 @@ func FuzzEnvVarBypass(f *testing.F) {
 	f.Add(`echo $LD_PRELOAD`)
 	f.Add(`ls -la`)
 
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableDLP: true})
+	engine, err := NewEngine(context.Background(), nil, EngineConfig{})
 	if err != nil {
 		f.Fatalf("NewEngine: %v", err)
 	}
@@ -2455,7 +2465,7 @@ func FuzzPathTraversalBypass(f *testing.F) {
 	f.Add("/absolute/path/file.txt")
 	f.Add("relative/path/file.txt")
 
-	engine, err := NewEngine(context.Background(), EngineConfig{DisableDLP: true})
+	engine, err := NewEngine(context.Background(), nil, EngineConfig{})
 	if err != nil {
 		f.Fatalf("NewEngine: %v", err)
 	}

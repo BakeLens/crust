@@ -1,80 +1,66 @@
-package rules
+//go:build !libcrust
+
+package daemon
 
 import (
 	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/BakeLens/crust/internal/pathutil"
+	"github.com/BakeLens/crust/internal/rules"
 	"github.com/fsnotify/fsnotify"
 )
 
-// Watcher watches the rules directory for changes and triggers hot reload
-type Watcher struct {
-	engine   *Engine
+// ruleWatcher watches the rules directory for changes and triggers hot reload
+type ruleWatcher struct {
+	engine   *rules.Engine
 	watcher  *fsnotify.Watcher
 	stopChan chan struct{}
 	wg       sync.WaitGroup
 
 	// Debounce rapid file changes
 	debounce     time.Duration
-	lastReload   time.Time
 	pendingTimer *time.Timer
 	timerMu      sync.Mutex
 }
 
-// NewWatcher creates a new file watcher
-func NewWatcher(engine *Engine) (*Watcher, error) {
+// watchRules starts hot reload for a daemon with a configured rules directory.
+func watchRules(engine *rules.Engine) (*ruleWatcher, error) {
 	fsWatcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
 	}
-
-	w := &Watcher{
+	w := &ruleWatcher{
 		engine:   engine,
 		watcher:  fsWatcher,
 		stopChan: make(chan struct{}),
 		debounce: 500 * time.Millisecond,
 	}
-
+	dir := engine.GetLoader().GetUserDir()
+	if err := fsWatcher.Add(dir); err != nil {
+		w.stop()
+		return nil, err
+	}
+	w.wg.Go(w.run)
+	log.Info("Watching rules directory: %s", dir)
 	return w, nil
 }
 
-// Start begins watching the rules directory
-func (w *Watcher) Start() error {
-	rulesDir := w.engine.GetLoader().GetUserDir()
-	if rulesDir == "" {
-		log.Warn("No user rules directory configured, watcher not started")
-		return nil
-	}
-
-	// Add the directory to watch
-	if err := w.watcher.Add(rulesDir); err != nil {
-		// Directory might not exist yet
-		log.Warn("Cannot watch rules directory (may not exist yet): %v", err)
-		return nil
-	}
-
-	w.wg.Go(w.run)
-
-	log.Info("Watching rules directory: %s", rulesDir)
-	return nil
-}
-
-// Stop stops the watcher
-func (w *Watcher) Stop() error {
+func (w *ruleWatcher) stop() {
 	close(w.stopChan)
 	w.wg.Wait()
-
 	w.timerMu.Lock()
 	if w.pendingTimer != nil {
 		w.pendingTimer.Stop()
 	}
 	w.timerMu.Unlock()
-
-	return w.watcher.Close()
+	if err := w.watcher.Close(); err != nil {
+		log.Warn("Failed to stop rule watcher: %v", err)
+	}
 }
 
-func (w *Watcher) run() {
+func (w *ruleWatcher) run() {
 	// Periodic integrity verification (defense-in-depth against tampering
 	// that bypasses inotify, e.g. direct memory writes or disabled watcher)
 	integrityTicker := time.NewTicker(5 * time.Minute)
@@ -105,9 +91,9 @@ func (w *Watcher) run() {
 	}
 }
 
-func (w *Watcher) handleEvent(event fsnotify.Event) {
+func (w *ruleWatcher) handleEvent(event fsnotify.Event) {
 	// Only care about YAML files
-	if !isYAMLFile(event.Name) {
+	if !pathutil.HasExtFold(event.Name, ".yaml") {
 		return
 	}
 
@@ -122,7 +108,7 @@ func (w *Watcher) handleEvent(event fsnotify.Event) {
 	w.scheduleReload()
 }
 
-func (w *Watcher) scheduleReload() {
+func (w *ruleWatcher) scheduleReload() {
 	w.timerMu.Lock()
 	defer w.timerMu.Unlock()
 
@@ -137,11 +123,7 @@ func (w *Watcher) scheduleReload() {
 	})
 }
 
-func (w *Watcher) doReload() {
-	w.timerMu.Lock()
-	w.lastReload = time.Now()
-	w.timerMu.Unlock()
-
+func (w *ruleWatcher) doReload() {
 	log.Info("Hot reloading user rules...")
 	if err := w.engine.ReloadUserRules(); err != nil {
 		log.Error("Failed to reload rules: %v", err)

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/eventlog"
 	"github.com/BakeLens/crust/internal/rules"
 	"github.com/BakeLens/crust/internal/selfprotect"
@@ -24,7 +25,7 @@ import (
 func newE2EInterceptor(t *testing.T) *Interceptor {
 	t.Helper()
 	rulesDir := setupTestRulesDir(t, "")
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   rulesDir,
 		DisableBuiltin: false,
 		PreChecker:     selfprotect.Check,

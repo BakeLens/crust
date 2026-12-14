@@ -2,6 +2,7 @@ package rules
 
 import (
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 	"sync"
@@ -9,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BakeLens/crust/internal/dlp"
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/gobwas/glob"
 )
 
@@ -1205,8 +1208,19 @@ func TestCompileMatchPattern_CaseInsensitivePathAndHost(t *testing.T) {
 	})
 }
 
+func TestScannerInitFailure(t *testing.T) {
+	failure := errors.New("scanner unavailable")
+	for _, cause := range []error{failure, nil} {
+		factory := func() (*dlp.Scanner, error) { return nil, cause }
+		engine, err := NewEngine(t.Context(), factory, EngineConfig{})
+		if engine != nil || err == nil || (cause != nil && !errors.Is(err, cause)) {
+			t.Fatalf("scanner returning (nil, %v) must fail construction, got %v", cause, err)
+		}
+	}
+}
+
 func TestValidateContentScanCount(t *testing.T) {
-	scanner, err := NewDLPScanner()
+	scanner, err := gitleaks.New()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/pathutil"
 )
 
@@ -195,7 +196,7 @@ func TestLockedRulesSurviveDisableBuiltin(t *testing.T) {
 // remain active when --disable-builtin is set.
 func TestDynamicProtectionRulesSurviveDisableBuiltin(t *testing.T) {
 	rulesDir := t.TempDir()
-	engine, err := NewEngine(context.Background(), EngineConfig{
+	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{
 		DisableBuiltin: true,
 		UserRulesDir:   rulesDir,
 	})

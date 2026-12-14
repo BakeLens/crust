@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/rules"
 	"github.com/BakeLens/crust/internal/security"
 	"github.com/BakeLens/crust/internal/telemetry"
@@ -411,7 +412,7 @@ func setupSecurityWithRules(t *testing.T, yamlRules string) (*security.Intercept
 	}
 
 	// Create rules engine from YAML (no builtin rules)
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:   tempDir,
 		DisableBuiltin: true,
 	})
@@ -2132,7 +2133,7 @@ func TestLayer0DLP_SecretInMessageContent_Blocked(t *testing.T) {
 	defer upstream.Close()
 
 	// Use builtin rules (which include DLP patterns)
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		DisableBuiltin: false,
 	})
 	if err != nil {
@@ -2225,7 +2226,7 @@ func TestLayer0DLP_NormalContent_NotBlocked(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		DisableBuiltin: false,
 	})
 	if err != nil {
@@ -2287,7 +2288,7 @@ func TestHandleBufferedStreamingRequest_GzipCompressedSSEBlocked(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{DisableBuiltin: false})
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{DisableBuiltin: false})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

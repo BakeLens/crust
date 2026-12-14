@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BakeLens/crust/internal/dlp/gitleaks"
 	"github.com/BakeLens/crust/internal/rules"
 )
 
@@ -72,7 +73,7 @@ func TestEvalLog_Limit(t *testing.T) {
 
 func TestEvalLog_ReloadReEval_WithEvalLog(t *testing.T) {
 	// Integration: EvalLog as RecentLogQuerier for WireReloadReEvaluation
-	engine, err := rules.NewEngine(context.Background(), rules.EngineConfig{DisableBuiltin: true})
+	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{DisableBuiltin: true})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
