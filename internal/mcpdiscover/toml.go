@@ -28,6 +28,9 @@ func patchTOML(data []byte, serversKey string, servers map[string]MCPServer, cru
 	var srv MCPServer
 	for parser.NextExpression() {
 		n := parser.Expression()
+		if n == nil {
+			return nil, 0, errors.New("missing TOML expression")
+		}
 		var keys []string
 		for it := n.Key(); it.Next(); {
 			keys = append(keys, string(it.Node().Data))
@@ -49,7 +52,11 @@ func patchTOML(data []byte, serversKey string, servers map[string]MCPServer, cru
 		prefix := `"wrap", "--", ` + string(cmd)
 		switch keys[0] {
 		case "command":
-			v := n.Value().Raw
+			value := n.Value()
+			if value == nil || value.Kind != unstable.String {
+				return nil, 0, errors.New("expected TOML command string")
+			}
+			v := value.Raw
 			out.Write(data[last:v.Offset])
 			out.Write(bin)
 			last = int(v.Offset + v.Length)
