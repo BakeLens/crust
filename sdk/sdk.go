@@ -1,5 +1,6 @@
 // Package sdk evaluates tool calls against Crust's built-in and caller-supplied
-// rules. It does not start a proxy, install hooks, or execute tool calls.
+// rules and provides an optional project configuration scan. It does not
+// start a proxy, install hooks, or execute tool calls.
 package sdk
 
 import (

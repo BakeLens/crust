@@ -38,8 +38,8 @@ const (
 	// ChangeProtect indicates protection status changed (active/inactive, patched agents).
 	ChangeProtect ChangeKind = "protect"
 
-	// ChangeConfigRedirect indicates a suspicious API endpoint redirect was
-	// found in project config files (.env, .claude/settings.json).
+	// ChangeConfigRedirect carries the current project configuration findings.
+	// An empty snapshot clears earlier findings.
 	ChangeConfigRedirect ChangeKind = "config_redirect"
 )
 

@@ -2,7 +2,7 @@
 
 Use `github.com/BakeLens/crust/sdk` to check a proposed tool call before your application runs it. The SDK is a package in the Crust Go module and currently requires Go 1.27.5 or later. It works with `CGO_ENABLED=0` and the default build tags.
 
-Install from a revision that contains the SDK. After the SDK lands on main, use the following command and commit the resolved version in your application's `go.mod`.
+Install the SDK and commit the resolved version in your application's `go.mod`.
 
 ```sh
 go get github.com/BakeLens/crust/sdk@main
@@ -52,3 +52,19 @@ func main() {
 - Supply a JSON object as the tool arguments. A nil argument slice means `{}`. Handle evaluation errors before using the decision. A match can request logging, an alert, or blocking.
 - The caller decides whether to execute the tool. The SDK uses the built-in rules and Gitleaks. It does not configure CLI plugins, patch agent settings, or start a proxy. The engine can write diagnostic logs to stderr and use a PowerShell helper on Windows.
 - Mobile applications can continue using [libcrust](../pkg/libcrust) with its existing JSON bindings and build tag.
+
+## Review project configuration
+
+Call `sdk.ScanConfig(dir)` explicitly to check known environment, agent, package manager, and Git settings. This runs once without creating an engine. `Evaluate` does not start a scan.
+
+```go
+findings, err := sdk.ScanConfig(".")
+if err != nil {
+    return err
+}
+for _, f := range findings {
+    log.Printf("Review %q in %q (%s)", f.Variable, f.File, f.Risk)
+}
+```
+
+Choose a trusted directory. The scanner skips parent directories, but symlinks and Git worktree pointers can lead outside the selected directory. An invalid directory returns an error. Individual files that cannot be read or parsed may be skipped. Findings omit configuration values and flag settings for review. They do not establish which software versions are installed or whether a particular CVE applies.
