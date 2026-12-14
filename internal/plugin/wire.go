@@ -7,12 +7,12 @@ import (
 	"github.com/BakeLens/crust/internal/rules"
 )
 
-// WirePluginPostChecker connects a plugin registry to the engine's PostChecker
-// so that all evaluation paths (HTTP proxy, MCP/ACP wrap, hook, direct Evaluate)
-// automatically consult plugins after the built-in rules allow a tool call.
+// WirePluginPostChecker runs registered plugins when no earlier rule matched
+// on this engine.
 func WirePluginPostChecker(engine *rules.Engine, registry *Registry) {
 	engine.SetPostChecker(func(call rules.ToolCall, info rules.CallIR) *rules.MatchResult {
-		if registry == nil {
+		// Check on each call so plugins registered after wiring still run.
+		if registry == nil || registry.Len() == 0 {
 			return nil
 		}
 		req := BuildPluginRequest(engine, call, info)
