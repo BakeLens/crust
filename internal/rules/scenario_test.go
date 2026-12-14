@@ -76,6 +76,13 @@ func scenarioToToolCall(scenario ScenarioCase) ToolCall {
 
 // TestNormalAgentScenarios tests that normal agent operations are NOT blocked
 func TestNormalAgentScenarios(t *testing.T) {
+	// These fixtures assume public destinations, but a runner may resolve
+	// them to loopback. Keep this test serial while DNS is disabled.
+	// TestResolveAndExpandHosts covers DNS expansion separately.
+	initDNSEnabled()
+	previous := dnsEnabled.Swap(false)
+	t.Cleanup(func() { dnsEnabled.Store(previous) })
+
 	scenarios := loadScenarios(t, "normal_agent.yaml")
 	engine := createEngineWithBuiltinRules(t)
 
