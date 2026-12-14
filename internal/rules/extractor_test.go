@@ -17,6 +17,19 @@ import (
 	"github.com/BakeLens/crust/internal/rules/pwsh"
 )
 
+func TestExtractShellEnvChanges(t *testing.T) {
+	ext := NewExtractorWithEnv(map[string]string{"SAME": "old", "UPDATED": "old"})
+	info := ext.Extract("Bash", json.RawMessage(`{"command":"export UPDATED=new EMPTY=''; INLINE=value echo done"}`))
+	for name, want := range map[string]string{"UPDATED": "new", "EMPTY": "", "INLINE": "value"} {
+		if got, ok := info.EnvVars[name]; !ok || got != want {
+			t.Errorf("env %s = %q (present %t), want %q", name, got, ok, want)
+		}
+	}
+	if _, ok := info.EnvVars["SAME"]; ok {
+		t.Error("unchanged environment variable reported")
+	}
+}
+
 func TestExtract_DirectToolCalls(t *testing.T) {
 	extractor := NewExtractor()
 
