@@ -23,9 +23,6 @@ import (
 
 // extractBashCommand parses a bash command and extracts paths/operation.
 func (e *Extractor) extractBashCommand(info *CallIR) {
-	// minPrinter reconstructs shell commands in canonical minified form.
-	// Created per-call so concurrent goroutines don't share printer state.
-	minPrinter := syntax.NewPrinter(syntax.Minify(true))
 	// Collect ALL command field values — not just the first.
 	// An attacker could hide a dangerous command in a secondary field
 	// (e.g., "command": "echo safe", "shell": "cat ~/.ssh/id_rsa").
@@ -46,6 +43,9 @@ func (e *Extractor) extractBashCommand(info *CallIR) {
 	// the engine cannot analyze what it cannot parse, so blocking is the safe default.
 	parser := syntax.NewParser(syntax.KeepComments(false), syntax.Variant(syntax.LangBash))
 
+	// minPrinter reconstructs shell commands in canonical minified form.
+	// Created per-call so concurrent goroutines don't share printer state.
+	minPrinter := syntax.NewPrinter(syntax.Minify(true))
 	var printed []string
 	for _, cmd := range cmds {
 		if strings.TrimSpace(cmd) == "" {

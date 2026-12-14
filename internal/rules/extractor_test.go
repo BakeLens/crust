@@ -1867,20 +1867,16 @@ func TestExtract_NestedPathExtraction(t *testing.T) {
 	}
 }
 
-// TestExtract_AugmentGuardArrayCommand verifies that the augmentFromArgShape guard
-// correctly triggers extractBashCommand for []any command values (bug #1 fix).
+// TestExtract_AugmentGuardArrayCommand covers command arrays on a named file tool.
 func TestExtract_AugmentGuardArrayCommand(t *testing.T) {
 	extractor := NewExtractor()
 
-	// Tool "Read" has name-based extraction (Layer 1), so command field is only
-	// processed by Layer 2 (augmentFromArgShape). With the old guard that only
-	// checked .(string), the []any from case-collision would be missed.
 	info := extractor.Extract("Read", json.RawMessage(
 		`{"file_path":"/tmp/safe","command":"echo safe","Command":"cat /etc/shadow"}`,
 	))
 
 	// The case-collision merges "command"+"Command" into []any.
-	// The guard must detect this and trigger extractBashCommand.
+	// Both values must reach the shell parser.
 	foundShadow := false
 	for _, p := range info.Paths {
 		if p == "/etc/shadow" {
@@ -3031,11 +3027,7 @@ func TestAgentToolNameCoverage(t *testing.T) {
 	}
 }
 
-// TestAgentToolNameRouting verifies that new tool names are extracted via the
-// correct extractor function (not falling through to extractUnknownTool).
-// This is tested by checking that shell tool names extract both the command
-// field AND the paths from the command (which extractBashCommand does but
-// extractUnknownTool's path extraction may miss sub-command paths).
+// TestAgentToolNameRouting checks that all shell aliases extract the same commands and paths.
 func TestAgentToolNameRouting(t *testing.T) {
 	ext := NewExtractor()
 
@@ -5557,5 +5549,40 @@ func TestExtractor_CurlUploadAria2cAttachedFlagsAndLowercasePS(t *testing.T) {
 	}
 	if looksLikePowerShell("apt-get install curl") {
 		t.Error("looksLikePowerShell must not false-positive on POSIX hyphenated commands")
+	}
+}
+
+func TestExtractToolArgOrder(t *testing.T) {
+	ext := NewExtractorWithEnv(nil)
+	for _, tt := range []struct {
+		tool    string
+		args    string
+		paths   []string
+		ops     []Operation
+		primary Operation
+	}{
+		{
+			"Read", `{"file_path":"/tmp/target","command":"cat /tmp/input","url":"file:///tmp/link"}`,
+			[]string{"/tmp/target", "/tmp/input", "/tmp/link"}, []Operation{OpRead}, OpRead,
+		},
+		{
+			"custom", `{"file_path":"/tmp/target","command":"cat /tmp/input","url":"file:///tmp/link","new_string":""}`,
+			[]string{"/tmp/input", "/tmp/link", "/tmp/target"}, []Operation{OpRead, OpWrite}, OpWrite,
+		},
+		{
+			"Edit", `{"targetFile":"/tmp/target","new_string":"#!/bin/sh\ncat /tmp/input"}`,
+			[]string{"/tmp/target", "/tmp/input"}, []Operation{OpWrite}, OpWrite,
+		},
+		{
+			"delete_file", `{"path":"/tmp/target"}`,
+			[]string{"/tmp/target"}, []Operation{OpDelete, OpRead}, OpDelete,
+		},
+	} {
+		t.Run(tt.tool, func(t *testing.T) {
+			got := ext.Extract(tt.tool, json.RawMessage(tt.args))
+			if !slices.Equal(got.Paths, tt.paths) || !slices.Equal(got.Operations, tt.ops) || got.Operation != tt.primary {
+				t.Fatalf("got paths %v, operations %v, primary %q; want %v, %v, %q", got.Paths, got.Operations, got.Operation, tt.paths, tt.ops, tt.primary)
+			}
+		})
 	}
 }
