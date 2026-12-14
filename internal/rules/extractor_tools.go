@@ -14,6 +14,8 @@ import (
 func (e *Extractor) extractToolArgs(info *CallIR, toolLower string) {
 	var fileOp Operation
 	var unknown bool
+	urlFields := knownURLFields
+	var fileHosts []string
 	switch toolLower {
 	case "bash", "exec",
 		"shell",            // Codex CLI
@@ -53,9 +55,16 @@ func (e *Extractor) extractToolArgs(info *CallIR, toolLower string) {
 		"browser_preview",                 // Windsurf
 		"search_web",                      // Windsurf
 		"browser_action":                  // Cline
-		e.extractWebFetchTool(info)
+		fileHosts = info.extractWebFetchURL()
+		urlFields = additionalURLFields
+	case "open_url", "open_deep_link", "open_link", "open_universal_link":
+		info.addOperation(OpExecute)
+		info.Paths = append(info.Paths, mobileURLSchemePath(info.RawArgs))
+		info.extractURLFields(urlFields)
+		urlFields = nil
+		info.extractContentField()
 	default:
-		unknown = !e.extractMobileTool(info, toolLower)
+		unknown = !info.extractMobileTool(toolLower)
 		info.extractContentField()
 	}
 
@@ -73,7 +82,11 @@ func (e *Extractor) extractToolArgs(info *CallIR, toolLower string) {
 	if info.Command == "" {
 		e.extractBashCommand(info)
 	}
-	e.extractURLFields(info)
+	if len(fileHosts) > 0 {
+		info.Hosts = append(info.Hosts, fileHosts...)
+		info.addOperation(OpNetwork)
+	}
+	info.extractURLFields(urlFields)
 	if fileOp == OpNone {
 		hasPathFields = info.extractPathFields()
 	}
@@ -116,44 +129,44 @@ func (info *CallIR) extractComputerTool() {
 	}
 }
 
-// extractWebFetchTool extracts info from WebFetch tool
-func (e *Extractor) extractWebFetchTool(info *CallIR) {
-	if val, ok := info.RawArgs["url"]; ok {
-		for _, urlStr := range fieldStrings(val) {
-			// SECURITY: file:// URLs are local reads, not network fetches.
-			// Force OpRead so path-based rules catch file:// bypasses like
-			// "WebFetch(url: file:///home/user/.ssh/id_rsa)".
-			if p := extractPathFromFileURL(urlStr); p != "" {
-				info.Paths = append(info.Paths, p)
-				info.forceOperation(OpRead)
-				continue
+// WebFetch accepts single-label hosts and treats file URLs as reads.
+// A file URL can also name a host. Keep those hosts after command hosts,
+// in the same position as the shared URL field pass.
+func (info *CallIR) extractWebFetchURL() (fileHosts []string) {
+	for _, raw := range fieldStrings(info.RawArgs["url"]) {
+		host, file := parseURLField(raw)
+		if file != "" {
+			info.Paths = append(info.Paths, file)
+			info.forceOperation(OpRead)
+			if looksLikeHost(host) {
+				fileHosts = append(fileHosts, host)
 			}
-			if host := extractHostFromURL(urlStr); host != "" {
-				info.Hosts = append(info.Hosts, host)
-				info.addOperation(OpNetwork)
-			}
+		} else if host != "" {
+			info.Hosts = append(info.Hosts, host)
+			info.addOperation(OpNetwork)
 		}
 	}
-	// Default to OpNetwork if no URL was recognized
 	if info.Operation == OpNone {
 		info.addOperation(OpNetwork)
 	}
+	return fileHosts
 }
 
-// extractPathFromFileURL returns the local path from a file: URL.
-// Handles all valid forms: file:///path, file://host/path, file:/path.
-// Returns "" for non-file URLs or unparseable input.
-func extractPathFromFileURL(rawURL string) string {
-	u, err := url.Parse(rawURL)
+// parseURLField returns both parts of a file URL from one parse. Other
+// fields may contain a bare host or host:port, so use the usual host parser.
+func parseURLField(raw string) (host, file string) {
+	scheme, rest, _ := strings.Cut(raw, ":")
+	if !strings.EqualFold(scheme, "file") || !strings.HasPrefix(rest, "/") {
+		return extractHostFromURL(raw), ""
+	}
+	u, err := url.Parse(raw)
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	if strings.EqualFold(u.Scheme, "file") && u.Path != "" {
-		// normalize // and .. in file: paths, then strip leading "/"
-		// before Windows drive letters (e.g., "/C:/Users" → "C:/Users").
-		return pathutil.StripFileURIDriveLetter(path.Clean(u.Path))
+	if u.Path != "" {
+		file = pathutil.StripFileURIDriveLetter(path.Clean(u.Path))
 	}
-	return ""
+	return normalizedURLHost(u), file
 }
 
 // extractPathFields reports whether an explicit field supplied a path,
@@ -168,23 +181,19 @@ func (info *CallIR) extractPathFields() bool {
 	return len(info.Paths) > before
 }
 
-// extractURLFields extracts hosts from known URL field names.
-// Handles string values, []any arrays, case-collision merged values, and scheme-less URLs.
-func (e *Extractor) extractURLFields(info *CallIR) {
-	for _, field := range knownURLFields {
-		if val, ok := info.RawArgs[field]; ok {
-			for _, u := range fieldStrings(val) {
-				host := extractHostFromURLField(u)
-				if host != "" {
-					info.Hosts = append(info.Hosts, host)
-					info.addOperation(OpNetwork)
-				}
-				// SECURITY: file:// URLs in any tool's URL field are local reads.
-				// Without this, only recognized WebFetch tools get file:// extraction.
-				if p := extractPathFromFileURL(u); p != "" {
-					info.Paths = append(info.Paths, p)
-					info.addOperation(OpRead)
-				}
+// For generic fields a single word can be ordinary text. Only record
+// recognizable hosts, and retain local paths even when a host is present.
+func (info *CallIR) extractURLFields(fields []string) {
+	for _, field := range fields {
+		for _, raw := range fieldStrings(info.RawArgs[field]) {
+			host, file := parseURLField(raw)
+			if looksLikeHost(host) {
+				info.Hosts = append(info.Hosts, host)
+				info.addOperation(OpNetwork)
+			}
+			if file != "" {
+				info.Paths = append(info.Paths, file)
+				info.addOperation(OpRead)
 			}
 		}
 	}
@@ -330,7 +339,7 @@ const MobileVirtualPathPrefix = "mobile://"
 // extractMobileTool handles known mobile tool names.
 // It maps each tool to an operation + virtual path(s) derived from the tool's
 // JSON arguments. Unknown tools rely on argument shape alone.
-func (e *Extractor) extractMobileTool(info *CallIR, toolLower string) bool {
+func (info *CallIR) extractMobileTool(toolLower string) bool {
 	switch toolLower {
 	// ── PII access ──
 	case "read_contacts", "get_contacts", "access_contacts":
@@ -368,13 +377,6 @@ func (e *Extractor) extractMobileTool(info *CallIR, toolLower string) bool {
 	case "write_clipboard", "set_clipboard", "set_pasteboard", "copy_to_clipboard":
 		info.addOperation(OpWrite)
 		info.Paths = append(info.Paths, "mobile://clipboard")
-
-	// ── URL schemes ──
-	case "open_url", "open_deep_link", "open_link", "open_universal_link":
-		info.addOperation(OpExecute)
-		info.Paths = append(info.Paths, mobileURLSchemePath(info.RawArgs))
-		// Also extract host for network rules
-		e.extractURLFields(info)
 
 	// ── Background tasks / persistence ──
 	case "schedule_task", "schedule_background_task", "register_background_task",

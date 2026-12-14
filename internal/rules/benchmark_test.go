@@ -588,3 +588,37 @@ func BenchmarkExtractFileArgs(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkExtractURL(b *testing.B) {
+	ext := NewExtractorWithEnv(nil)
+	args := json.RawMessage(`{"url":"https://192.0.2.1/docs"}`)
+	for _, tool := range []string{"WebFetch", "open_url", "custom_tool"} {
+		b.Run(tool, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_ = ext.Extract(tool, args)
+			}
+		})
+	}
+}
+
+func BenchmarkValidateContent(b *testing.B) {
+	scanner, err := NewDLPScanner()
+	if err != nil {
+		b.Fatal(err)
+	}
+	engine := Engine{dlpScanner: scanner}
+	const raw = `{"label":"quarterly report","content":"draft"}`
+	for _, tc := range []struct{ name, content string }{
+		{"same", raw},
+		{"distinct", "draft"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				info := CallIR{Content: tc.content, RawJSON: raw}
+				_ = engine.validateContent(&info)
+			}
+		})
+	}
+}

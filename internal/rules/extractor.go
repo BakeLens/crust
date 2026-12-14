@@ -98,12 +98,13 @@ var knownContentFields = []string{
 	// API responses). Combined with a path field, they falsely infer OpWrite.
 }
 
-// knownURLFields lists argument field names that typically contain URLs.
-// All entries are in normalized form (lowercase, no underscores/hyphens).
-var knownURLFields = []string{
-	"url", "uri", "endpoint", "baseurl", "apiurl",
+// WebFetch consumes "url" before commands and the remaining fields afterwards.
+var additionalURLFields = []string{
+	"uri", "endpoint", "baseurl", "apiurl",
 	"serverurl", "webhook", "callbackurl", "redirecturl",
 }
+
+var knownURLFields = append([]string{"url"}, additionalURLFields...)
 
 // knownCommandFields lists argument field names that typically contain shell commands.
 // All entries are in normalized form (lowercase, no underscores/hyphens).

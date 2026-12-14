@@ -39,7 +39,7 @@ Agent Request ──▶ [Layer 0: Outbound DLP] ──▶ LLM ──▶ [Layer 1
 
 The extractor builds one intermediate representation (`CallIR`) per tool call. [Tool argument extraction](../internal/rules/extractor_tools.go) combines tool-specific handling with a shared pass over command, URL and path fields. File tools record the target path first so write and edit operations can use its filename to interpret the content. Unknown tools infer operations from the same fields.
 
-Validation reuses the normalized text when the extracted content and the full argument JSON are identical. When they differ, it keeps both so that the secret scanner can check fields outside the content.
+Validation normalizes identical content and argument JSON once. The secret scanner checks the normalized content first. It also checks the full argument JSON when the normalized strings differ, so fields outside the content remain covered.
 
 [Rule matching](../internal/rules/rule_matching.go) uses a single snapshot of the rules. A temporary `matchContext` holds the resolved paths and computes lowercase text on demand. Literal conditions share this text within a call. Regular expressions read the normalized text with its case preserved.
 

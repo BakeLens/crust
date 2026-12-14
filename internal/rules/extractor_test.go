@@ -2003,27 +2003,28 @@ func TestLooksLikeHost(t *testing.T) {
 func TestExtractHostFromURLField(t *testing.T) {
 	tests := []struct {
 		input string
-		want  string
+		want  []string
 	}{
 		// Scheme-prefixed
-		{"https://evil.com/path", "evil.com"},
-		{"http://evil.com:8080/path", "evil.com"},
-		{"https://user:pass@evil.com/path", "evil.com"},
+		{"https://evil.com/path", []string{"evil.com"}},
+		{"http://evil.com:8080/path", []string{"evil.com"}},
+		{"https://user:pass@evil.com/path", []string{"evil.com"}},
 		// Scheme-less
-		{"evil.com/path", "evil.com"},
-		{"evil.com:8080/path", "evil.com"},
-		{"example.org", "example.org"},
+		{"evil.com/path", []string{"evil.com"}},
+		{"evil.com:8080/path", []string{"evil.com"}},
+		{"example.org", []string{"example.org"}},
 		// Not a host
-		{"", ""},
-		{"/just/a/path", ""},
-		{"hello", ""},
+		{"", nil},
+		{"/just/a/path", nil},
+		{"hello", nil},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
-			got := extractHostFromURLField(tt.input)
-			if got != tt.want {
-				t.Errorf("extractHostFromURLField(%q) = %q, want %q", tt.input, got, tt.want)
+			info := CallIR{RawArgs: map[string]any{"url": tt.input}}
+			info.extractURLFields(knownURLFields)
+			if !slices.Equal(info.Hosts, tt.want) {
+				t.Errorf("URL field %q yielded hosts %v, want %q", tt.input, info.Hosts, tt.want)
 			}
 		})
 	}
@@ -5602,5 +5603,44 @@ func TestCommandOperationOrder(t *testing.T) {
 	info.forceOperation(OpRead)
 	if info.Operation != OpRead || !slices.Equal(info.Operations, []Operation{OpNetwork, OpExecute, OpRead, OpWrite}) {
 		t.Fatalf("unexpected operations after override: %q %v", info.Operation, info.Operations)
+	}
+}
+
+func TestExtractURLOrder(t *testing.T) {
+	ext := NewExtractorWithEnv(nil)
+	for _, tc := range []struct {
+		tool         string
+		paths, hosts []string
+		ops          []Operation
+	}{
+		{
+			"WebFetch",
+			[]string{"/tmp/a b", "/tmp/input"},
+			[]string{"192.0.2.2", "192.0.2.1", "192.0.2.3"},
+			[]Operation{OpRead, OpNetwork},
+		},
+		{
+			"open_url",
+			[]string{"mobile://url-scheme/file", "/tmp/a b", "/tmp/input"},
+			[]string{"192.0.2.1", "192.0.2.2", "192.0.2.3"},
+			[]Operation{OpExecute, OpNetwork, OpRead},
+		},
+		{
+			"custom_tool",
+			[]string{"/tmp/input", "/tmp/a b"},
+			[]string{"192.0.2.1", "192.0.2.2", "192.0.2.3"},
+			[]Operation{OpRead, OpNetwork},
+		},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			got := ext.Extract(tc.tool, json.RawMessage(`{
+				"url": ["FILE://192.0.2.1/tmp/a%20b", "https://192.0.2.2"],
+				"command": "cat /tmp/input",
+				"base_url": "192.0.2.3:8080/doc"
+			}`))
+			if !slices.Equal(got.Paths, tc.paths) || !slices.Equal(got.Hosts, tc.hosts) || !slices.Equal(got.Operations, tc.ops) {
+				t.Fatalf("got paths %v, hosts %v, operations %v; want %v, %v, %v", got.Paths, got.Hosts, got.Operations, tc.paths, tc.hosts, tc.ops)
+			}
+		})
 	}
 }
