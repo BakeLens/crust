@@ -4704,7 +4704,7 @@ func TestMultiOp_Gdb(t *testing.T) {
 }
 
 // TestMultiOp_OperationsNeverEmpty verifies that Operations is always populated
-// when Operation != OpNone (for tool extractors that set Operation directly).
+// when Operation != OpNone.
 func TestMultiOp_OperationsNeverEmpty(t *testing.T) {
 	ext := NewExtractor()
 	cases := []struct {
@@ -5584,5 +5584,23 @@ func TestExtractToolArgOrder(t *testing.T) {
 				t.Fatalf("got paths %v, operations %v, primary %q; want %v, %v, %q", got.Paths, got.Operations, got.Operation, tt.paths, tt.ops, tt.primary)
 			}
 		})
+	}
+}
+
+func TestCommandOperationOrder(t *testing.T) {
+	cmd := CommandInfo{Operation: OpNetwork, ExtraOps: []Operation{OpExecute, OpRead}}
+	var info CallIR
+	info.addCommandOperations(&cmd)
+	info.addCommandOperations(&cmd)
+	if info.Operation != OpNetwork || !slices.Equal(info.Operations, []Operation{OpNetwork, OpExecute, OpRead}) {
+		t.Fatalf("repeated command changed primary or order: %q %v", info.Operation, info.Operations)
+	}
+	info.addOperation(OpWrite)
+	if info.Operation != OpWrite {
+		t.Fatalf("expected write to take priority, got %q", info.Operation)
+	}
+	info.forceOperation(OpRead)
+	if info.Operation != OpRead || !slices.Equal(info.Operations, []Operation{OpNetwork, OpExecute, OpRead, OpWrite}) {
+		t.Fatalf("unexpected operations after override: %q %v", info.Operation, info.Operations)
 	}
 }

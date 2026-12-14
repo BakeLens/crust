@@ -286,10 +286,7 @@ func (e *Extractor) inferPowerShellOperation(info *CallIR, cmd string) {
 		cmdName := stripPathPrefix(fields[0])
 		lookupName := strings.ToLower(cmdName)
 		if ci, ok := e.commandDB[lookupName]; ok {
-			info.addOperation(ci.Operation)
-			for _, op := range ci.ExtraOps {
-				info.appendExtraOp(op)
-			}
+			info.addCommandOperations(&ci)
 		}
 	}
 }

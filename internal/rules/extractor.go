@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/BakeLens/crust/internal/pathutil"
@@ -219,15 +220,8 @@ type CommandInfo struct {
 	CaseInsensitiveFlags bool
 }
 
-// AllOperations returns all operations for this command (primary + extra).
-func (c CommandInfo) AllOperations() []Operation {
-	if len(c.ExtraOps) == 0 {
-		return []Operation{c.Operation}
-	}
-	ops := make([]Operation, 0, 1+len(c.ExtraOps))
-	ops = append(ops, c.Operation)
-	ops = append(ops, c.ExtraOps...)
-	return ops
+func (c *CommandInfo) hasOperation(op Operation) bool {
+	return c.Operation == op || slices.Contains(c.ExtraOps, op)
 }
 
 // NewExtractor creates a new Extractor with the default command database
