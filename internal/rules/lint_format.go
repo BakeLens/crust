@@ -1,56 +1,42 @@
-//go:build !libcrust
-
 package rules
 
 import (
 	"fmt"
+	"iter"
 	"strings"
-
-	"github.com/BakeLens/crust/internal/tui"
 )
 
-// FormatIssues returns a human-readable string of all issues.
-func (r LintResult) FormatIssues(showInfo bool) string {
-	if len(r.Issues) == 0 {
-		return ""
+// VisibleIssues yields lint issues in report order, optionally including info.
+func (r LintResult) VisibleIssues(showInfo bool) iter.Seq[LintIssue] {
+	return func(yield func(LintIssue) bool) {
+		for _, issue := range r.Issues {
+			if issue.Severity == LintInfo && !showInfo {
+				continue
+			}
+			if !yield(issue) {
+				return
+			}
+		}
 	}
+}
 
+// FormatIssues returns a plain-text lint report.
+func (r LintResult) FormatIssues(showInfo bool) string {
 	var sb strings.Builder
-	for _, issue := range r.Issues {
-		if issue.Severity == LintInfo && !showInfo {
-			continue
+	for issue := range r.VisibleIssues(showInfo) {
+		var icon string
+		switch issue.Severity {
+		case LintError:
+			icon = "X"
+		case LintWarning:
+			icon = "!"
+		case LintInfo:
+			icon = "i"
+		default:
+			icon = "?"
 		}
-
-		var icon, styledLine string
-		if tui.IsPlainMode() {
-			switch issue.Severity {
-			case LintError:
-				icon = "X"
-			case LintWarning:
-				icon = "!"
-			case LintInfo:
-				icon = "i"
-			default:
-				icon = "?"
-			}
-			styledLine = fmt.Sprintf("  %s [%s] %s: %s - %s\n",
-				icon, issue.Severity, issue.RuleName, issue.Field, issue.Message)
-		} else {
-			switch issue.Severity {
-			case LintError:
-				icon = tui.StyleError.Render(tui.IconCross)
-			case LintWarning:
-				icon = tui.StyleWarning.Render(tui.IconWarning)
-			case LintInfo:
-				icon = tui.StyleInfo.Render(tui.IconInfo)
-			default:
-				icon = "?"
-			}
-			severity := tui.SeverityBadge(string(issue.Severity))
-			styledLine = fmt.Sprintf("  %s %s %s: %s - %s\n",
-				icon, severity, tui.StyleBold.Render(issue.RuleName), issue.Field, issue.Message)
-		}
-		sb.WriteString(styledLine)
+		fmt.Fprintf(&sb, "  %s [%s] %s: %s - %s\n",
+			icon, issue.Severity, issue.RuleName, issue.Field, issue.Message)
 	}
 
 	return sb.String()

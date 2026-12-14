@@ -1,6 +1,9 @@
 package logger
 
-import "testing"
+import (
+	"io"
+	"testing"
+)
 
 func TestParseLevel(t *testing.T) {
 	// Verify boundary cases and error handling.
@@ -31,5 +34,28 @@ func TestParseLevel(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("ParseLevel(%q) = %d, want %d", tt.input, got, tt.want)
 		}
+	}
+}
+
+func TestColorRenderer(t *testing.T) {
+	oldColored, oldRenderer := globalColored, colorRenderer
+	t.Cleanup(func() {
+		SetColorRenderer(oldRenderer)
+		SetColored(oldColored)
+	})
+	var rendered []string
+	SetColorRenderer(func(_ io.Writer, _, level, prefix, msg string) {
+		rendered = append(rendered, level+" "+prefix+" "+msg)
+	})
+	log := New("test")
+	SetColored(true)
+	log.Info("value %d", 1)
+	SetColored(false)
+	log.Info("plain")
+	SetColorRenderer(nil)
+	SetColored(true)
+	log.Info("no renderer")
+	if len(rendered) != 1 || rendered[0] != "INFO test value 1" {
+		t.Errorf("renderer calls = %v", rendered)
 	}
 }

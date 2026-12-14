@@ -356,5 +356,3 @@ func (l *Linter) LintBuiltin() (LintResult, error) {
 
 	return l.LintRules(rules), nil
 }
-
-// FormatIssues is in lint_format.go (!libcrust, TUI) and lint_format_plain.go (libcrust, plain text).

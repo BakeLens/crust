@@ -1,6 +1,6 @@
 //go:build !libcrust
 
-package rules
+package security
 
 import (
 	"io"
@@ -8,20 +8,17 @@ import (
 	"path/filepath"
 
 	"github.com/BakeLens/crust/internal/api"
+	"github.com/BakeLens/crust/internal/pathutil"
+	"github.com/BakeLens/crust/internal/rules"
 )
 
-// APIHandler provides HTTP handlers for rules management.
-type APIHandler struct {
-	engine *Engine
-}
-
-// NewAPIHandler creates a new API handler.
-func NewAPIHandler(engine *Engine) *APIHandler {
-	return &APIHandler{engine: engine}
+// Keep management endpoints in the server so engine users do not import the API.
+type rulesHandler struct {
+	engine *rules.Engine
 }
 
 // HandleRules returns all active rules.
-func (h *APIHandler) HandleRules(w http.ResponseWriter, _ *http.Request) {
+func (h *rulesHandler) HandleRules(w http.ResponseWriter, _ *http.Request) {
 	rules := h.engine.GetRules()
 	api.Success(w, map[string]any{
 		"total": len(rules),
@@ -30,7 +27,7 @@ func (h *APIHandler) HandleRules(w http.ResponseWriter, _ *http.Request) {
 }
 
 // HandleBuiltinRules returns only builtin rules.
-func (h *APIHandler) HandleBuiltinRules(w http.ResponseWriter, _ *http.Request) {
+func (h *rulesHandler) HandleBuiltinRules(w http.ResponseWriter, _ *http.Request) {
 	rules := h.engine.GetBuiltinRules()
 	api.Success(w, map[string]any{
 		"total": len(rules),
@@ -39,7 +36,7 @@ func (h *APIHandler) HandleBuiltinRules(w http.ResponseWriter, _ *http.Request) 
 }
 
 // HandleUserRules returns only user rules.
-func (h *APIHandler) HandleUserRules(w http.ResponseWriter, _ *http.Request) {
+func (h *rulesHandler) HandleUserRules(w http.ResponseWriter, _ *http.Request) {
 	rules := h.engine.GetUserRules()
 	api.Success(w, map[string]any{
 		"total": len(rules),
@@ -48,7 +45,7 @@ func (h *APIHandler) HandleUserRules(w http.ResponseWriter, _ *http.Request) {
 }
 
 // HandleDeleteUserRuleFile handles DELETE /api/crust/rules/user/{filename}.
-func (h *APIHandler) HandleDeleteUserRuleFile(w http.ResponseWriter, r *http.Request) {
+func (h *rulesHandler) HandleDeleteUserRuleFile(w http.ResponseWriter, r *http.Request) {
 	filename := r.PathValue("filename")
 	if filename == "" {
 		api.Error(w, http.StatusBadRequest, "Filename required")
@@ -68,7 +65,7 @@ func (h *APIHandler) HandleDeleteUserRuleFile(w http.ResponseWriter, r *http.Req
 }
 
 // HandleReload triggers hot reload of user rules.
-func (h *APIHandler) HandleReload(w http.ResponseWriter, _ *http.Request) {
+func (h *rulesHandler) HandleReload(w http.ResponseWriter, _ *http.Request) {
 	if err := h.engine.ReloadUserRules(); err != nil {
 		api.Success(w, map[string]any{
 			"status": "error",
@@ -84,7 +81,7 @@ func (h *APIHandler) HandleReload(w http.ResponseWriter, _ *http.Request) {
 }
 
 // HandleValidate validates rule YAML without loading.
-func (h *APIHandler) HandleValidate(w http.ResponseWriter, r *http.Request) {
+func (h *rulesHandler) HandleValidate(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		api.Error(w, http.StatusBadRequest, "Failed to read body")
@@ -115,7 +112,7 @@ func (h *APIHandler) HandleValidate(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleListFiles returns list of user rule files.
-func (h *APIHandler) HandleListFiles(w http.ResponseWriter, _ *http.Request) {
+func (h *rulesHandler) HandleListFiles(w http.ResponseWriter, _ *http.Request) {
 	files, err := h.engine.GetLoader().ListUserRuleFiles()
 	if err != nil {
 		log.Error("Failed to list rule files: %v", err)
@@ -131,7 +128,7 @@ func (h *APIHandler) HandleListFiles(w http.ResponseWriter, _ *http.Request) {
 const MaxRuleFileSize = 1 << 20 // 1MB
 
 // HandleAddFile adds a new rule file from request body.
-func (h *APIHandler) HandleAddFile(w http.ResponseWriter, r *http.Request) {
+func (h *rulesHandler) HandleAddFile(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength > MaxRuleFileSize {
 		api.Error(w, http.StatusRequestEntityTooLarge, "Rule file too large (max 1MB)")
 		return
@@ -161,7 +158,7 @@ func (h *APIHandler) HandleAddFile(w http.ResponseWriter, r *http.Request) {
 	if filename == "" {
 		filename = "custom.yaml"
 	}
-	if !isYAMLFile(filename) {
+	if !pathutil.HasExtFold(filename, ".yaml") {
 		filename += ".yaml"
 	}
 

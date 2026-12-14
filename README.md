@@ -157,6 +157,10 @@ crust wrap -- goose acp
 
 Supports JetBrains IDEs and other ACP-compatible editors. See the [ACP setup guide](docs/acp.md) for step-by-step instructions.
 
+### Go SDK
+
+Import [`github.com/BakeLens/crust/sdk`](sdk) to evaluate tool calls in a Go application. Each engine has its own rules and lifecycle. The package works without a daemon, CGO, or special build tags.
+
 ### iOS / Mobile
 
 Crust ships as a native iOS 15+ library (`CrustKit`) for embedding in mobile apps. The same rule engine that protects desktop agents also protects mobile AI agents.
