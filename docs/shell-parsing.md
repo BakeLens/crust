@@ -1,60 +1,32 @@
 # Shell Command Parsing Workflow
 
-The extractor processes Bash tool calls through a multi-stage pipeline that combines AST analysis with interpreter dry-run for accurate path extraction.
-
-Source: `internal/rules/extractor.go`
+Shell analysis runs during **step 3** of the [rule evaluation pipeline](how-it-works.md#architecture). [`extractBashCommand`](../internal/rules/extractor_shell.go) builds a command string for matching and extracts operations, paths, hosts and environment changes.
 
 ## Pipeline
 
-```text
-extractBashCommand (entry point)
- │
- ├─ A. Collect command strings from all knownCommandFields
- │     (command, cmd, commandline, script, shellcommand, shell)
- │
- └─ B. For each command string:
-      │
-      ├─ 1. IsSuspiciousInput(raw cmd)
-      │     Checks BEFORE parsing — AST printer strips null bytes
-      │     and normalizes control chars, so post-parse checks miss evasion.
-      │
-      ├─ 2. syntax.Parse → AST
-      │
-      ├─ 3. syntax.Simplify
-      │     Strips redundant parens, unnecessary quotes, duplicate subshells.
-      │
-      ├─ 4. minPrinter.Print(AST) → info.Command
-      │     Canonical minified string for match.command rule matching.
-      │     Captures full syntax including non-executed branches (e.g.,
-      │     "false && rm -rf /" is visible even though Runner skips rm).
-      │
-      └─ 5. runShellFile(AST) → []parsedCommand, symtab
-           │  interp.Runner in dry-run mode:
-           │  - CallHandler: captures all commands (builtins + externals)
-           │  - ExecHandler: no-op (prevents actual execution)
-           │  - OpenHandler: captures redirect paths (fires before CallHandler)
-           │  - ReadDirHandler2/StatHandler: disabled (no filesystem access)
-           │  - Env seeded with process env + parent symtab
-           │
-           └─ extractFromParsedCommandsDepth (semantic extraction)
-                For each parsedCommand:
-                ├─ Mark evasive if HasSubst ($() or backticks)
-                ├─ resolveCommand: strip wrappers (sudo, env, timeout...)
-                ├─ Shell interpreter + -c flag → recursive parseShellCommandsExpand
-                ├─ Command DB lookup → extract paths by positional index / flags
-                ├─ Interpreter code via CommandInfo.CodeFlag (python -c, perl -e) → string literal path extraction
-                └─ Redirect paths → info.Paths (write for >/>>; read for <)
-```
+1. Collect nonblank commands from the [known command fields](../internal/rules/extractor.go). Inspect the original text before normalization. Keep it for the optional PowerShell worker.
+2. Normalize Windows paths for Bash, parse with `mvdan.cc/sh` and simplify the syntax tree. If Bash parsing fails, an available PowerShell worker can still parse the original command. If neither parser accepts it, the extractor sets `Evasive`.
+3. Check the tree for recursion and print the simplified command with the minifying printer. Join multiple command strings with semicolons in `info.Command`.
+4. Run the [hybrid extraction](#hybrid-extraction) below. With subprocess isolation enabled, the [shell worker](../internal/rules/shellworker.go) parses the command in its own process and returns commands and a symbol table.
+5. Collect environment changes and inline assignments. Resolve command wrappers, inspect arguments and redirect targets, and recursively parse supported shell wrappers. The optional PowerShell worker can supplement these results.
+
+## Hybrid extraction
+
+`runShellFile` checks each original top-level statement once to select its analysis path. When every statement can run in the dry interpreter, it processes the whole file together. External commands produce no output. The runner records arguments and redirects without running external programs.
+
+For mixed scripts, the extractor processes statements in source order. Variable assignments carry forward even when a statement produces no command.
+
+- **Dry run.** The interpreter expands variables using the current symbol table.
+- **Adjusted dry run.** The extractor can clear background execution and remove unsupported redirects on a copy of the statement. It adds any removed file targets to the last command returned by the runner.
+- **Static extraction.** When the copy still needs static analysis, the extractor reads literal arguments and redirects from the original tree. It handles commands inside process substitutions and coprocesses separately. For ANSI-C quoting such as `$'one\ttwo'`, it decodes only the quoted segment with `expand.Literal`.
+
+Supported redirects and ordinary heredocs can stay on the interpreter path. Some conditions, including `shopt -p`, `shopt -q` and file modification tests with `-N`, require static extraction because a dry run can choose a different branch from the user's shell.
 
 ## Why two views
 
-The pipeline produces two representations of the same command, serving different security purposes:
+For `DIR=/tmp; cat "$DIR/report.txt"`, command matching sees the simplified script and path matching can use `/tmp/report.txt`. The printed script also retains conditional branches that the dry runner may skip. The extracted paths reflect the values available during analysis, which can differ from runtime values.
 
-- **minPrint** (step 4): Conservative full-syntax view for `match.command` rules. Captures intent — including commands in non-executed branches like `false && rm -rf /`. Used for rule matching and pre-filter.
-
-- **Runner** (step 5): Execution-path view for path extraction. Only captures commands that would actually execute, with variables fully expanded. Used to populate `info.Paths`, `info.Hosts`, and `info.Operation`.
-
-Eliminating minPrint in favor of reconstructing `info.Command` from Runner output would create a detection gap: commands behind short-circuited `&&`/`||` would become invisible to `match.command` rules.
+A substitution marks the relevant command for additional checks. That marker alone does not set `Evasive`. The [engine](../internal/rules/engine.go) checks the final flag in step 9 and runs the command pre-filter in step 10.
 
 ## Key types
 
@@ -70,7 +42,7 @@ Eliminating minPrint in favor of reconstructing `info.Command` from Runner outpu
 
 ## Command Database
 
-The command database (`defaultCommandDB()` in `command_db.go`) is the **single source of truth** for command metadata: operation type, path argument positions, path flags, skip flags, and interpreter code flags. All extraction logic looks up commands in this DB rather than maintaining separate maps.
+The [command database](../internal/rules/command_db.go) defines operations, path argument positions, path flags, skip flags and interpreter code flags. The extractor handles shell wrappers separately so it can analyze nested scripts.
 
 ### Interpreter Code Flags (`CodeFlag`)
 
@@ -84,15 +56,13 @@ Interpreter commands like `python`, `node`, `ruby`, `perl`, and `php` accept inl
 | perl | `-e` | `perl -e 'system("cat /etc/shadow")'` |
 | php | `-r` | `php -r 'file_get_contents("/etc/shadow");'` |
 
-When `CodeFlag` is set, `extractInterpreterAndRedirects` scans the flag's argument for embedded paths, URLs, and shell commands using string literal extraction + shell parsing. If file paths are found, the operation is forced to `OpRead` (overriding `OpExecute`) so file-protection rules fire.
+When `CodeFlag` is set, `extractInterpreterAndRedirects` checks the inline code for paths, URLs and shell commands. A file path makes `OpRead` the primary operation while keeping `OpExecute` in the operation list. A host adds `OpNetwork`.
 
-To add a new interpreter, add a single entry to `defaultCommandDB()` with the `CodeFlag` field set. No other maps or code changes are needed.
-
-**Note:** Shell interpreters (`bash`, `sh`, `zsh`, `dash`, `ksh`, `su`) use a different mechanism (`shellInterpreters` map + recursive shell parsing via `-c`) because their inner code is a full shell script, not interpreter-specific code. Do not add shell interpreters to `CodeFlag`.
+Shell interpreters in `shellInterpreters` use the recursive parsing described above for their `-c` arguments.
 
 ## Environment
 
-The Runner is seeded with the real process environment (`os.Environ()`) so variables like `$HOME` resolve to actual values at extraction time. For testing, `NewExtractorWithEnv` accepts a custom environment map.
+`NewExtractor` snapshots the process environment. `NewExtractorWithEnv` accepts an explicit environment. Top-level and nested shells use `mergeEnvVarsFromSymtab` to record changes relative to each shell’s input. The extractor also reads inline assignments from the syntax tree.
 
 ## Windows Shell Coverage
 
@@ -128,7 +98,7 @@ extractBashCommand (Windows path)
  ├─ 1. looksLikePowerShell? (psVarAssignRe / PS cmdlet names)
  │
  ├─ 2. syntax.Parse (bash AST)
- │     ├─ Success → extract paths via Runner (step 5 above)
+ │     ├─ Success → run hybrid extraction
  │     │             + if looksLikePowerShell: pwsh worker augments results
  │     │
  │     └─ Failure → pwsh worker as authoritative PS parser
@@ -142,4 +112,4 @@ extractBashCommand (Windows path)
 
 **Fallback** (no pwsh worker): heuristic `substitutePSVariables` + `normalizeWinPaths` pre-processing before bash parsing, gated behind `ShellEnvironment().HasPwsh()` (native Windows and MSYS2/Git Bash).
 
-**Evasion**: a PS-looking command that crashes or times out a pool worker is blocked as evasive (fail-closed). A command with PS parse errors but valid bash syntax is allowed — bash extraction stands.
+**Evasion**: a PS-looking command that crashes or times out a pool worker is blocked as evasive (fail-closed). When PowerShell reports a syntax error but Bash parsing succeeds, the engine evaluates the Bash results.

@@ -19,15 +19,15 @@ Agent Request ──▶ [Layer 0: Outbound DLP] ──▶ LLM ──▶ [Layer 1
                              Sensitive attributes,
                              tool arguments, URL params
 
-Rule Evaluation (17-step pipeline):
-  1.  Self-protection pre-checker → regex on raw JSON (loopback + crust)
+Rule Evaluation (17-step pipeline)
+  1.  Optional self-protection pre-check on original arguments
   2.  Sanitize tool name → strip null bytes, control chars
   3.  Extract paths, hosts, commands, content from tool arguments
-  4.  DNS loopback detection → resolve hosts, block if loopback + crust
+  4.  DNS loopback check when self-protection is configured
   5.  Dangerous env var check → LD_PRELOAD, PATH poisoning, etc.
   6.  Exfil-redirect detection → AST-based redirect + network tool combo
-  7.  Normalize Unicode → NFKC, strip invisible chars and confusables
-  8.  Block null bytes in write content
+  7.  Normalize Unicode in the command, content and full argument JSON
+  8.  Block null bytes in content for writes and unclassified operations
   9.  Block evasive commands (fork bombs, unparseable shell)
   10. Detect encoding obfuscation (base64, hex)
   11. DLP Secret Detection → API keys/tokens + crypto keys (BIP39, xprv, WIF)
@@ -35,15 +35,17 @@ Rule Evaluation (17-step pipeline):
   13. Resolve symlinks → match both original and resolved
   14. Hardcoded path guards → /proc, crypto wallets (after symlink resolution)
   15. Operation-based rules → path/command/host matching
-  16. Fallback rules (content-only) → raw JSON matching for ANY tool
-  17. Post-checker (plugins) → sandbox, custom checks
+  16. Content-only rules → prefer content, otherwise use argument JSON
+  17. Optional plugin post-check if no earlier check matched
 ```
 
 **Layer 0 (Outbound DLP):** Runs DLP secret detection on all message content (plain text, tool results, and other text blocks) before the request reaches the LLM provider. Catches secrets that have leaked into the conversation context — API keys in tool results, credentials in user messages, private keys in code snippets.
 
 **Layer 2 (Privacy Sanitization):** All management API responses pass through `telemetry/sanitize.go` before leaving the process. Strips LLM message bodies (`input.value`, `output.value`), tool call arguments (`tool.parameters`), and URL query parameters (which may contain API keys). Raw data remains in the local SQLite database for forensic inspection via `sqlite3`. This layer protects against shoulder-surfing the TUI, API responses accidentally included in bug reports, and local processes scraping the management API.
 
-**Rule Engine:** Evaluates tool calls through the 17-step pipeline above. Self-protection (steps 1 & 4) is injected via dependency injection to avoid circular imports. Hardcoded path guards (step 14) use a registry pattern — add new guards without modifying the pipeline.
+[**Rule engine**](../internal/rules/engine.go) returns as soon as a check produces a decision. Steps 1 and 4 depend on the configured self-protection callback. Step 17 calls the [plugin registry](plugins.md#integration) only on an engine with a post-checker and only if no earlier check matched.
+
+The [Go SDK](../sdk/README.md) creates an engine without those callbacks. `Evaluate` checks one tool call. `ScanConfig` is a separate, explicit review of project settings.
 
 **[MCP Gateway](mcp.md) (`crust wrap`):** Wraps [MCP](https://modelcontextprotocol.io) servers as a transparent stdio proxy. Inspects both directions — client→server requests (`tools/call`, `resources/read`) and server→client responses (DLP secret scanning). Works with any MCP server (filesystem, database, custom).
 
@@ -195,39 +197,19 @@ Cross-OS app paths can all be listed under `$HOME` — wrong-OS patterns compile
 
 ## Shell Command Analysis
 
-The rule engine uses a hybrid interpreter+AST approach to extract paths and operations from shell commands (Bash tool calls, `sh -c` wrappers, etc.).
+In step 3 the [shell extractor](shell-parsing.md) keeps the simplified script for command matching and derives paths and operations from a dry run. It uses static analysis for statements that the runner cannot reliably model. External commands are never launched by the dry runner, so their output may be unavailable.
 
-**Interpreter mode:** A sandboxed shell interpreter expands variables, command substitutions, and tilde/glob patterns in dry-run mode. This produces fully expanded paths — `DIR=/tmp; ls $DIR` yields `/tmp`, not `$DIR`.
-
-**AST fallback:** When a statement contains constructs unsafe for interpretation (process substitution `<()`, background `&`, heredocs, coprocs, fd redirects), the parser falls back to AST extraction which reads literal text from the syntax tree.
-
-**Hybrid mode:** When a script mixes safe and unsafe statements, the engine runs the interpreter on safe statements (preserving variable expansion) and uses AST fallback only for unsafe ones. Inner commands of process substitutions and coprocs are recursively interpreted when possible.
-
-```text
-DIR=/tmp; diff <(ls $DIR) <(ls $DIR/sub)
-
-Without hybrid:  diff, ls (literal — $DIR unexpanded)
-With hybrid:     diff, ls /tmp, ls /tmp/sub (fully expanded)
-```
+For example, in `DIR=/tmp; diff <(ls "$DIR") <(ls "$DIR/sub")`, the extractor reads the outer command from the syntax tree and can expand the earlier assignment when analyzing the two inner commands. The resulting paths include `/tmp` and `/tmp/sub`.
 
 ### Evasion Detection
 
-The shell parser detects several evasion techniques at the AST level:
-
-| Technique | Detection |
-|-----------|-----------|
-| **Fork bombs** | AST walk detects self-recursive `FuncDecl` (e.g., `bomb(){ bomb\|bomb& }; bomb`) |
-| **Eval wrapping** | `eval` args are joined and recursively parsed as shell code (like `sh -c`) |
-| **Base64 encoding** | Pre-filter regex catches `base64 -d` / `base64 --decode` patterns |
-| **Hex encoding** | Pre-filter catches 3+ consecutive `\xNN` escape sequences |
-
-Evasion techniques (fork bombs, eval) are detected at the AST level (step 9) after parsing. The pre-filter runs next (step 10) and catches encoding-based obfuscation where the actual command is hidden in encoded form — invisible to the parser at parse time.
+The extractor inspects raw input before parsing and checks the syntax tree for recursive functions. It also analyzes the code passed to `eval` and supported shell wrappers. Step 9 checks the resulting `Evasive` flag. Step 10 applies the encoding pre-filter to the normalized command.
 
 ---
 
 ## DLP Secret Detection
 
-Step 11 of the evaluation pipeline runs DLP (Data Loss Prevention) patterns against all operations. These patterns detect real API keys, tokens, and cryptocurrency secrets by their format, regardless of file path or tool name.
+Step 11 applies data loss prevention (DLP) checks to all operations. The engine scans the extracted content first. If that produces no match, it scans the full normalized argument JSON, including fields outside the content.
 
 In stdio proxy modes (MCP Gateway, ACP Wrap, Auto-detect), DLP also scans **server/agent responses** before they reach the client. This catches secrets leaked by the subprocess — for example, an MCP server returning file content that contains an AWS access key. The response is replaced with a JSON-RPC error so the secret never reaches the client.
 

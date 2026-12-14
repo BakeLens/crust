@@ -2,16 +2,15 @@
 
 ## Overview
 
-Plugins are **post-engine protection layers** (PostChecker) that run after the built-in 17-step evaluation pipeline decides to allow a tool call. They do not re-evaluate rules — they provide **additional checks** at a different layer (e.g., sandbox policy validation, rate limiting, compliance enforcement).
+Plugins run at **step 17** of the [evaluation pipeline](how-it-works.md#architecture) when the engine has a `PostChecker` and no earlier check matched. A rule match ends evaluation even when its action is to log or alert.
 
 ```text
-Tool Call ──▶ [Steps 1-17: Engine Pipeline] ──▶ allowed? ──▶ [PostChecker: Plugins] ──▶ Result
-                                                    │               │
-                                                 ↓ BLOCK      block or allow
-                                              (engine)        (plugin decision)
+Tool call → Steps 1–16
+              ├─ Match    → return the decision
+              └─ No match → Step 17, if configured
+                             ├─ Plugin decision → return it
+                             └─ No decision     → return no match
 ```
-
-Plugins are wired into the engine via `PostChecker`, so **all evaluation paths** (PreToolUse hook, HTTP proxy, MCP/ACP wrap) automatically consult plugins — no per-caller wiring needed.
 
 Plugins can implement sandboxing, rate limiting, audit logging, custom policy enforcement, or any other protection logic. They receive the same extracted information that the built-in pipeline computed (paths, hosts, operations, commands), plus a **read-only snapshot of all active engine rules**.
 
@@ -293,51 +292,9 @@ If a `ProcessPlugin`'s external process crashes or times out during IPC, it is k
 
 ## Integration
 
-The plugin registry is created via `plugin.InitDefaultRegistry()` and wired into the engine by `plugin.WirePluginPostChecker()`. Both the daemon (`security.Init`) and the mobile library (`libcrust.Init`) use this shared path. After the engine's 17-step pipeline allows a tool call, plugins enforce additional policy at exec time (e.g., OS-level sandboxing).
+The [daemon](../internal/security/manager_init.go) and [libcrust](../pkg/libcrust/libcrust.go) create a registry with [`InitDefaultRegistry`](../internal/plugin/registry.go). It registers the sandbox plugin and executor when the backing binary is available.
 
-```text
-Tool Call ──▶ [Steps 1-17: Engine Pipeline] ──▶ allowed? ──▶ [PostChecker] ──▶ Result
-                                                    │              │
-                                                 ↓ BLOCK    plugin.Evaluate()
-                                              (engine)     (sandbox, rate-limiter, etc.)
-```
-
-### Current wiring
-
-Plugins are wired into the engine via `PostChecker` — a callback that runs after the 17-step pipeline allows a tool call. Both functions live in `internal/plugin/`:
-
-```go
-// internal/plugin/registry.go — InitDefaultRegistry()
-func InitDefaultRegistry() *Registry {
-    pool := NewPool(0, 0)
-    reg := NewRegistry(pool)
-    if sp, err := NewSandboxPlugin(); err == nil {
-        reg.Register(sp, nil)
-    }
-    return reg
-}
-
-// internal/plugin/wire.go — WirePluginPostChecker()
-func WirePluginPostChecker(engine *rules.Engine, registry *Registry) {
-    engine.SetPostChecker(func(call rules.ToolCall, info rules.ExtractedInfo) *rules.MatchResult {
-        req := BuildPluginRequest(engine, call, info)
-        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-        defer cancel()
-        result := registry.Evaluate(ctx, req)
-        if result == nil {
-            return nil
-        }
-        m := rules.NewMatch(result.RuleName, result.Severity, result.Action, result.Message)
-        return &m
-    })
-}
-```
-
-Because PostChecker is inside `Engine.Evaluate()`, **all callers** automatically get plugin evaluation — the HTTP proxy interceptor, MCP/ACP wrap pipe, PreToolUse hook, and direct `Evaluate()` calls.
-
-The **sandbox plugin** (`plugin/sandbox.go`) is an in-process plugin that wraps the `bakelens-sandbox` binary. It builds an OS-level enforcement policy from the engine's rule snapshots, translating them into process-level sandbox constraints.
-
-Plugins are registered only when their backing binary is available on `$PATH` — graceful degradation when absent.
+[`WirePluginPostChecker`](../internal/plugin/wire.go) installs the callback on the engine. The callback builds a request from the tool call, extracted fields and rule snapshots, then gives the registry a five-second timeout. Callers that share that engine use the same callback. The standalone [Go SDK](../sdk/README.md) does not install it.
 
 ### Sandbox plugin
 
