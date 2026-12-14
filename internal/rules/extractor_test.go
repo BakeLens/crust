@@ -4941,7 +4941,7 @@ func TestExpandPercentVars(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			info := &ExtractedInfo{Paths: []string{tt.path}}
+			info := &CallIR{Paths: []string{tt.path}}
 			ext.expandPercentVars(info)
 			if info.Paths[0] != tt.want {
 				t.Errorf("expandPercentVars(%q) = %q, want %q", tt.path, info.Paths[0], tt.want)
@@ -5391,7 +5391,7 @@ func TestExtract_InterpreterURLExtraction(t *testing.T) {
 }
 
 // TestAnalyzeWrittenContent_CommandMerge verifies that writing a shell script
-// via Write/Edit tools merges the parsed command into ExtractedInfo.Command,
+// via Write/Edit tools merges the parsed command into CallIR.Command,
 // enabling command-pattern rules (detect-reverse-shell, detect-crontab-write)
 // to fire on written scripts.
 func TestAnalyzeWrittenContent_CommandMerge(t *testing.T) {

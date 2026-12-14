@@ -89,7 +89,7 @@ type Engine struct {
 	// additional constraints beyond the rule engine.
 	// Stored as atomic.Pointer to avoid data races between Evaluate (read)
 	// and SetPostChecker (write).
-	postChecker atomic.Pointer[func(call ToolCall, info ExtractedInfo) *MatchResult]
+	postChecker atomic.Pointer[func(call ToolCall, info CallIR) *MatchResult]
 
 	// Close guard
 	closeOnce sync.Once
@@ -113,7 +113,7 @@ type EngineConfig struct {
 	// Used for late-stage plugins (sandbox, rate-limiter, etc.) that enforce
 	// additional constraints beyond the rule engine.
 	// A non-nil result becomes the final decision.
-	PostChecker func(call ToolCall, info ExtractedInfo) *MatchResult
+	PostChecker func(call ToolCall, info CallIR) *MatchResult
 }
 
 // RuleEvaluator is the consumer-facing interface for rule evaluation and DLP scanning.
@@ -406,7 +406,7 @@ func (e *Engine) Evaluate(call ToolCall) MatchResult {
 	call.Name = SanitizeToolName(call.Name)
 
 	// Extract (3) and validate (4–11).
-	info := e.extractor.Extract(call.Name, call.Arguments)
+	info := e.ExtractInfo(call)
 	if m := e.validate(&info); m != nil {
 		return *m
 	}
@@ -432,7 +432,7 @@ func (e *Engine) Evaluate(call ToolCall) MatchResult {
 }
 
 // validate checks extracted fields before normalizing content for matching.
-func (e *Engine) validate(info *ExtractedInfo) *MatchResult {
+func (e *Engine) validate(info *CallIR) *MatchResult {
 	// Step 4 uses the extracted hosts and JSON before Unicode normalization.
 	if e.preChecker != nil && hostResolvesToLoopbackWithCrust(info.Hosts, info.RawJSON) {
 		m := NewMatch("builtin:protect-crust-api", SeverityCritical, ActionBlock,
@@ -460,27 +460,10 @@ func (e *Engine) validate(info *ExtractedInfo) *MatchResult {
 	return e.validateContent(info)
 }
 
-// normalizeText normalizes identical content and argument JSON just once.
-// Writes and edits can have distinct text, so both fields must be retained.
-func (info *ExtractedInfo) normalizeText() {
-	if info.Command != "" {
-		info.Command = NormalizeUnicode(info.Command)
-	}
-	same := info.Content == info.RawJSON
-	if info.Content != "" {
-		info.Content = NormalizeUnicode(info.Content)
-	}
-	if same {
-		info.RawJSON = info.Content
-	} else if info.RawJSON != "" {
-		info.RawJSON = NormalizeUnicode(info.RawJSON)
-	}
-}
-
 // validateContent runs content validation (steps 7-11): Unicode normalization,
 // null byte blocking, evasion blocking, obfuscation detection, and DLP.
 // Mutates info fields (Command, Content, RawJSON) via pointer.
-func (e *Engine) validateContent(info *ExtractedInfo) *MatchResult {
+func (e *Engine) validateContent(info *CallIR) *MatchResult {
 	// Step 7 normalizes all text used by the remaining checks.
 	info.normalizeText()
 
@@ -554,9 +537,8 @@ func (e *Engine) getMergedRules() []compiledRule {
 	return e.merged
 }
 
-// ExtractInfo extracts paths, hosts, operation, and command from a tool call
-// without evaluating rules. Used by plugins that need the extracted info.
-func (e *Engine) ExtractInfo(call ToolCall) ExtractedInfo {
+// ExtractInfo builds the intermediate representation without evaluating rules.
+func (e *Engine) ExtractInfo(call ToolCall) CallIR {
 	return e.extractor.Extract(call.Name, call.Arguments)
 }
 
@@ -660,7 +642,7 @@ func CountLockedBuiltinRules() int {
 // SetPostChecker sets (or replaces) the post-checker function.
 // This is useful when the post-checker depends on state created after
 // the engine (e.g., a plugin registry).
-func (e *Engine) SetPostChecker(fn func(call ToolCall, info ExtractedInfo) *MatchResult) {
+func (e *Engine) SetPostChecker(fn func(call ToolCall, info CallIR) *MatchResult) {
 	if fn == nil {
 		e.postChecker.Store(nil)
 	} else {

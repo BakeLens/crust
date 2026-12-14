@@ -699,7 +699,7 @@ func newMinimalEngine(t *testing.T) *Engine {
 // TestValidateContent_NullBytesBlocked verifies step 8 blocks null bytes in write content.
 func TestValidateContent_NullBytesBlocked(t *testing.T) {
 	e := newMinimalEngine(t)
-	info := ExtractedInfo{
+	info := CallIR{
 		Operation: OpWrite,
 		Content:   "hello\x00world",
 	}
@@ -716,7 +716,7 @@ func TestValidateContent_NullBytesBlocked(t *testing.T) {
 // TestValidateContent_CleanWrite verifies normal writes pass.
 func TestValidateContent_CleanWrite(t *testing.T) {
 	e := newMinimalEngine(t)
-	info := ExtractedInfo{
+	info := CallIR{
 		Operation: OpWrite,
 		Content:   "hello world",
 	}
@@ -729,7 +729,7 @@ func TestValidateContent_CleanWrite(t *testing.T) {
 // TestValidateContent_ObfuscationBlocked verifies step 10 detects base64 obfuscation.
 func TestValidateContent_ObfuscationBlocked(t *testing.T) {
 	e := newMinimalEngine(t)
-	info := ExtractedInfo{
+	info := CallIR{
 		Command: "echo cGF5bG9hZA== | base64 -d | sh",
 	}
 	m := e.validateContent(&info)
@@ -745,7 +745,7 @@ func TestValidateContent_ObfuscationBlocked(t *testing.T) {
 // TestValidateContent_EvasiveBlocked verifies step 9 blocks evasive commands.
 func TestValidateContent_EvasiveBlocked(t *testing.T) {
 	e := newMinimalEngine(t)
-	info := ExtractedInfo{
+	info := CallIR{
 		Evasive:       true,
 		EvasiveReason: "fork bomb detected",
 	}
@@ -763,7 +763,7 @@ func TestValidateContent_EvasiveBlocked(t *testing.T) {
 func TestValidateContent_DLPBlocked(t *testing.T) {
 	e := newMinimalEngine(t)
 	// AWS access key: AKIA + 16 alphanumeric chars (20 total)
-	info := ExtractedInfo{
+	info := CallIR{
 		RawJSON: `{"key":"AKIAIOSFODNN7EXAMPLE"}`,
 	}
 	m := e.validateContent(&info)
@@ -779,7 +779,7 @@ func TestValidateContent_DLPBlocked(t *testing.T) {
 // TestValidateContent_NormalCommand verifies clean commands pass all checks.
 func TestValidateContent_NormalCommand(t *testing.T) {
 	e := newMinimalEngine(t)
-	info := ExtractedInfo{
+	info := CallIR{
 		Command: "ls /tmp",
 	}
 	m := e.validateContent(&info)
@@ -791,7 +791,7 @@ func TestValidateContent_NormalCommand(t *testing.T) {
 // Step 7 must normalize the full argument JSON even when Content is present.
 func TestValidateContent_NormalizesUnicode(t *testing.T) {
 	e := newMinimalEngine(t)
-	info := ExtractedInfo{
+	info := CallIR{
 		Command: "echo re\u200bport",
 		Content: "日报 Ａ",
 		RawJSON: `{"content":"日报 Ａ","label":"Ｂ"}`,
@@ -867,7 +867,7 @@ func TestMatchRules_PathRuleBlocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var info ExtractedInfo
+	var info CallIR
 	info.addOperation(OpRead)
 	result := e.matchRules(&info, []string{"/home/user/.env"}, "Bash")
 	if !result.Matched {
@@ -892,7 +892,7 @@ func TestMatchRules_ContentOnlyFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := ExtractedInfo{
+	info := CallIR{
 		RawJSON: `{"url":"https://evil.example.com/payload"}`,
 	}
 	result := e.matchRules(&info, nil, "HttpRequest")
@@ -917,7 +917,7 @@ func TestMatchRules_NoMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var info ExtractedInfo
+	var info CallIR
 	info.addOperation(OpRead)
 	result := e.matchRules(&info, []string{"/tmp/safe.txt"}, "Bash")
 	if result.Matched {
@@ -989,7 +989,7 @@ func TestEngine_PostChecker_CalledAfterAllow(t *testing.T) {
 	}
 
 	called := false
-	engine.SetPostChecker(func(call ToolCall, info ExtractedInfo) *MatchResult {
+	engine.SetPostChecker(func(call ToolCall, info CallIR) *MatchResult {
 		called = true
 		return nil // allow
 	})
@@ -1021,7 +1021,7 @@ func TestEngine_PostChecker_SkippedOnBlock(t *testing.T) {
 	}
 
 	called := false
-	engine.SetPostChecker(func(call ToolCall, info ExtractedInfo) *MatchResult {
+	engine.SetPostChecker(func(call ToolCall, info CallIR) *MatchResult {
 		called = true
 		return nil
 	})
@@ -1045,7 +1045,7 @@ func TestEngine_PostChecker_CanBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	engine.SetPostChecker(func(call ToolCall, info ExtractedInfo) *MatchResult {
+	engine.SetPostChecker(func(call ToolCall, info CallIR) *MatchResult {
 		m := NewMatch("plugin:sandbox", SeverityHigh, ActionBlock, "sandbox denied")
 		return &m
 	})
@@ -1094,7 +1094,7 @@ func TestEngine_PostChecker_ConcurrentRace(t *testing.T) {
 		wg.Go(func() {
 			for j := range iterations {
 				if (i+j)%2 == 0 {
-					engine.SetPostChecker(func(call ToolCall, info ExtractedInfo) *MatchResult {
+					engine.SetPostChecker(func(call ToolCall, info CallIR) *MatchResult {
 						return nil
 					})
 				} else {

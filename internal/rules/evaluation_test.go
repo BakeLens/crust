@@ -37,7 +37,7 @@ func TestContentRulePrecedence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			info := ExtractedInfo{Operations: tt.ops, Content: tt.content, RawJSON: tt.raw}
+			info := CallIR{Operations: tt.ops, Content: tt.content, RawJSON: tt.raw}
 			if len(tt.ops) > 0 {
 				info.Operation = tt.ops[0]
 			}
@@ -71,7 +71,7 @@ func TestEvaluationPostCheckerInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
-	e.SetPostChecker(func(call ToolCall, info ExtractedInfo) *MatchResult {
+	e.SetPostChecker(func(call ToolCall, info CallIR) *MatchResult {
 		calls++
 		if call.Name != "Write" || info.Content != "Final" || !strings.Contains(info.RawJSON, "Final") {
 			t.Errorf("unexpected post-check input %q, %q, %q", call.Name, info.Content, info.RawJSON)
@@ -89,7 +89,7 @@ func TestEvaluationPostCheckerInput(t *testing.T) {
 	}
 }
 
-func TestRuleInputCompositeMatches(t *testing.T) {
+func TestMatchContextCompositeMatches(t *testing.T) {
 	e, err := NewTestEngine([]Rule{
 		{Name: "all", Actions: []Operation{OpExecute}, AllConditions: []Match{
 			{Command: "report", Tools: []string{"bash"}}, {Content: "re:^Ready$"},
@@ -108,7 +108,7 @@ func TestRuleInputCompositeMatches(t *testing.T) {
 		{"PREVIEW", "", "Bash", "any"},
 		{"report", "ready", "Bash", ""},
 	} {
-		info := ExtractedInfo{Command: tt.cmd, Content: tt.body}
+		info := CallIR{Command: tt.cmd, Content: tt.body}
 		info.addOperation(OpExecute)
 		if got := e.matchRules(&info, nil, tt.tool); got.RuleName != tt.want {
 			t.Errorf("%+v got %+v", tt, got)
@@ -137,7 +137,7 @@ func BenchmarkContentRules(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	info := ExtractedInfo{Operation: OpWrite, Operations: []Operation{OpWrite}, Content: strings.Repeat("Quarterly report ", 128)}
+	info := CallIR{Operation: OpWrite, Operations: []Operation{OpWrite}, Content: strings.Repeat("Quarterly report ", 128)}
 	b.ReportAllocs()
 	for b.Loop() {
 		_ = e.matchRules(&info, nil, "Write")

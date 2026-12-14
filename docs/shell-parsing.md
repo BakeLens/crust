@@ -32,7 +32,7 @@ A substitution marks the relevant command for additional checks. That marker alo
 
 | Type | Purpose |
 |------|---------|
-| `ExtractedInfo` | Output: paths, hosts, operation, command string, evasion flags |
+| [`CallIR`](../internal/rules/call_ir.go) | Intermediate representation shared by extraction, validation, rule matching and the optional post-check |
 | `parsedCommand` | Intermediate: single command with name, args, redirect paths, subst flag |
 | `CommandInfo` | Config: maps command names to operations, path argument positions, and interpreter code flags (`CodeFlag`) |
 

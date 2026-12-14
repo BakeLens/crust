@@ -8,11 +8,11 @@ import (
 )
 
 // matchRules uses one snapshot for both phases. Extract populates Operations.
-func (e *Engine) matchRules(info *ExtractedInfo, paths []string, toolName string) MatchResult {
+func (e *Engine) matchRules(info *CallIR, paths []string, toolName string) MatchResult {
 	rules := e.getMergedRules()
 	if info.Operation != OpNone {
 		// Step 15 includes content-only rules in the normal rule order.
-		in := ruleInput{
+		in := matchContext{
 			paths:   paths,
 			hosts:   info.Hosts,
 			tool:    matchText{value: toolName},
@@ -85,13 +85,14 @@ func (text *matchText) lowercase() string {
 	return text.lower
 }
 
-type ruleInput struct {
+// matchContext holds the inputs and lazy text caches for one rule pass.
+type matchContext struct {
 	paths, hosts           []string
 	tool, command, content matchText
 }
 
 // matchRule returns the first matching path or host for message expansion.
-func (in *ruleInput) matchRule(r *compiledRule) (bool, string) {
+func (in *matchContext) matchRule(r *compiledRule) (bool, string) {
 	if r.PathMatcher != nil && len(in.paths) > 0 {
 		if ok, path := r.PathMatcher.MatchAny(in.paths); ok {
 			return true, path
@@ -116,7 +117,7 @@ func (in *ruleInput) matchRule(r *compiledRule) (bool, string) {
 	return false, ""
 }
 
-func (in *ruleInput) matchesAll(conditions []compiledMatch) bool {
+func (in *matchContext) matchesAll(conditions []compiledMatch) bool {
 	for i := range conditions {
 		if !in.matches(&conditions[i]) {
 			return false
@@ -126,7 +127,7 @@ func (in *ruleInput) matchesAll(conditions []compiledMatch) bool {
 }
 
 // matches requires every populated field of a single condition to match.
-func (in *ruleInput) matches(cm *compiledMatch) bool {
+func (in *matchContext) matches(cm *compiledMatch) bool {
 	m := &cm.Match
 	if m.Path != "" && !matchAnyRegexGlob(in.paths, cm.PathRegex, cm.PathGlob, "") {
 		return false

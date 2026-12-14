@@ -554,7 +554,7 @@ func BenchmarkPSEnvVarExtraction(b *testing.B) {
 		{"backtick", "$e`nv:PERL5OPT = \"-Mevil\""},
 	}
 	for _, tc := range cases {
-		info := &ExtractedInfo{}
+		info := &CallIR{}
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {

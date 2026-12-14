@@ -31,15 +31,15 @@ Agent Request ──▶ [Layer 0: Outbound DLP] ──▶ LLM ──▶ [Layer 1
 | Phase | Steps | Work |
 |---|---|---|
 | Input | 1–2 | Run the optional self-protection callback on the original arguments, then sanitize the tool name. |
-| Extract | 3 | Parse the arguments into [`ExtractedInfo`](../internal/rules/extractor.go), including operations, paths, hosts, command, content and environment changes. |
+| Extract | 3 | Parse the arguments into [`CallIR`](../internal/rules/call_ir.go), including operations, paths, hosts, command, content and environment changes. |
 | Validate | 4–11 | Check DNS loopback when self-protection is configured (4), environment assignments (5) and redirects (6). Normalize text (7), then check null bytes (8), evasion flags (9), encoding (10) and secrets (11). |
 | Resolve | 12–14 | Prepare filesystem paths and expand globs (12), resolve symlinks (13) and check path guards (14). Preserve both original and resolved paths for matching. |
 | Match | 15–16 | Evaluate applicable rules in order (15), then use the content-only fallback when needed (16). |
 | Post-check | 17 | Consult the configured [plugins](plugins.md#integration) only if no earlier check matched. |
 
-The extractor records all operations once. Validation reuses the normalized text when the extracted content and the full argument JSON are identical. When they differ, it keeps both so that the secret scanner can check fields outside the content.
+The extractor builds one intermediate representation (`CallIR`) per tool call. It records all operations once. Validation reuses the normalized text when the extracted content and the full argument JSON are identical. When they differ, it keeps both so that the secret scanner can check fields outside the content.
 
-[Rule matching](../internal/rules/rule_matching.go) uses a single snapshot of the rules. Literal conditions share a lowercase copy of each field for the duration of one call. Regular expressions read the normalized text with its case preserved.
+[Rule matching](../internal/rules/rule_matching.go) uses a single snapshot of the rules. A temporary `matchContext` holds the resolved paths and computes lowercase text on demand. Literal conditions share this text within a call. Regular expressions read the normalized text with its case preserved.
 
 For a known operation with nonempty content, step 15 already checks applicable content-only rules in order. With no extracted content, step 16 can check those rules against the full JSON after operation matching finishes. For an unknown operation, step 16 checks content-only rules directly, preferring extracted content over JSON.
 

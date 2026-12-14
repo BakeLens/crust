@@ -11,7 +11,7 @@ import (
 // so that all evaluation paths (HTTP proxy, MCP/ACP wrap, hook, direct Evaluate)
 // automatically consult plugins after the built-in rules allow a tool call.
 func WirePluginPostChecker(engine *rules.Engine, registry *Registry) {
-	engine.SetPostChecker(func(call rules.ToolCall, info rules.ExtractedInfo) *rules.MatchResult {
+	engine.SetPostChecker(func(call rules.ToolCall, info rules.CallIR) *rules.MatchResult {
 		if registry == nil {
 			return nil
 		}
@@ -28,7 +28,7 @@ func WirePluginPostChecker(engine *rules.Engine, registry *Registry) {
 }
 
 // BuildPluginRequest constructs a plugin.Request from a tool call and extracted info.
-func BuildPluginRequest(e *rules.Engine, call rules.ToolCall, info rules.ExtractedInfo) Request {
+func BuildPluginRequest(e *rules.Engine, call rules.ToolCall, info rules.CallIR) Request {
 	engineRules := e.GetRules()
 	snapshots := make([]RuleSnapshot, len(engineRules))
 	for i := range engineRules {
