@@ -58,23 +58,50 @@ func readServersMap(path string, serversKey string) (
 	return root, servers, data, nil
 }
 
+// extractStringSlice converts a JSON []any array into a []string.
+func extractStringSlice(raw []any) []string {
+	out := make([]string, 0, len(raw))
+	for _, a := range raw {
+		if s, ok := a.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // extractArgs extracts string args from a parsed JSON "args" array.
 func extractArgs(def map[string]any) []string {
 	rawArgs, ok := def["args"].([]any)
 	if !ok {
 		return nil
 	}
-	args := make([]string, 0, len(rawArgs))
-	for _, a := range rawArgs {
-		if s, ok := a.(string); ok {
-			args = append(args, s)
+	return extractStringSlice(rawArgs)
+}
+
+// extractEnv extracts string key-value pairs from a server's "env" or "environment" map.
+func extractEnv(def map[string]any) map[string]string {
+	for _, key := range []string{"env", "environment"} {
+		envMap, ok := def[key].(map[string]any)
+		if !ok || len(envMap) == 0 {
+			continue
 		}
+		out := make(map[string]string, len(envMap))
+		for k, v := range envMap {
+			if s, ok := v.(string); ok {
+				out[k] = s
+			}
+		}
+		return out
 	}
-	return args
+	return nil
 }
 
 // parseConfigFile reads a config file and extracts MCP server definitions.
 func parseConfigFile(path string, client ClientDef) ([]MCPServer, error) {
+	if client.Format == FormatTOML {
+		return parseTOMLConfigFile(path, client)
+	}
+
 	_, servers, _, err := readServersMap(path, client.ServersKey)
 	if err != nil {
 		return nil, err
@@ -97,15 +124,20 @@ func parseConfigFile(path string, client ClientDef) ([]MCPServer, error) {
 			srv.Transport = TransportStdio
 			srv.Command = cmd
 			srv.Args = extractArgs(def)
-			if env, ok := def["env"].(map[string]any); ok {
-				srv.Env = make(map[string]string)
-				for k, v := range env {
-					if s, ok := v.(string); ok {
-						srv.Env[k] = s
-					}
-				}
-			}
+			srv.Env = extractEnv(def)
 			srv.AlreadyWrapped = isCrustWrapped(cmd, srv.Args)
+		} else if rawCmdArr, ok := def["command"].([]any); ok {
+			// OpenCode format: "command": ["npx", "@playwright/mcp@latest"]
+			parts := extractStringSlice(rawCmdArr)
+			if client.Client == ClientOpenCode && len(parts) == len(rawCmdArr) && len(parts) > 0 && parts[0] != "" {
+				srv.Transport = TransportStdio
+				srv.Command = parts[0]
+				if len(parts) > 1 {
+					srv.Args = parts[1:]
+				}
+				srv.Env = extractEnv(def)
+				srv.AlreadyWrapped = isCrustWrapped(srv.Command, srv.Args)
+			}
 		} else {
 			for _, urlKey := range client.URLKeys {
 				if u, ok := def[urlKey].(string); ok && u != "" {

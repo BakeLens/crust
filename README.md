@@ -145,7 +145,7 @@ For [MCP](https://modelcontextprotocol.io) servers, Crust intercepts `tools/call
 crust wrap -- npx -y @modelcontextprotocol/server-filesystem /path/to/dir
 ```
 
-Works with any MCP server. See the [MCP setup guide](docs/mcp.md) for details and examples.
+`crust doctor` also discovers MCP servers configured in Gemini CLI, OpenCode, and Codex CLI. See the [MCP setup guide](docs/mcp.md) for details and examples.
 
 ### ACP Integration
 

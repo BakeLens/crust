@@ -143,7 +143,7 @@ Add Crust as a wrapper in your Claude Desktop MCP config (`~/Library/Application
 crust doctor
 ```
 
-Supported clients: Claude Desktop, Cursor, Windsurf, Claude Code, Neovim (mcphub).
+Supported clients: Claude Desktop, Cursor, Windsurf, Claude Code, Neovim (mcphub), Gemini CLI, OpenCode, and Codex CLI.
 
 When the Crust daemon starts (`crust start`), it automatically patches these configs and restores them on `crust stop`. The `doctor` command is useful for manual control outside the daemon lifecycle.
 
@@ -216,3 +216,10 @@ Scans the following config files:
 | Windsurf | `~/.codeium/windsurf/mcp_config.json` |
 | Claude Code | `~/.claude.json` |
 | Neovim (mcphub) | `~/.config/mcphub/servers.json` |
+| Gemini CLI | `~/.gemini/settings.json` |
+| OpenCode | `~/.config/opencode/opencode.json` |
+| Codex CLI | `~/.codex/config.toml` |
+
+Crust wraps local commands in OpenCode JSON arrays and explicit Codex `[mcp_servers.<name>]` tables. It leaves remote URLs unchanged. OpenCode JSONC and project-specific config files are outside this scan.
+
+The HTTP gateway forwards the [MCP 2026-07-28 routing headers](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) supplied by clients (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, and `Mcp-Param-*`). It retains legacy session and event IDs for older clients.

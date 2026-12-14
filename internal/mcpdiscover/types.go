@@ -11,6 +11,17 @@ const (
 	ClientCursor        ClientType = "Cursor"
 	ClientWindsurf      ClientType = "Windsurf"
 	ClientNeovim        ClientType = "Neovim (mcphub)"
+	ClientGeminiCLI     ClientType = "Gemini CLI"
+	ClientOpenCode      ClientType = "OpenCode"
+	ClientCodexCLI      ClientType = "Codex CLI"
+)
+
+// ConfigFormat specifies the serialization format of an MCP client config file.
+type ConfigFormat string
+
+const (
+	FormatJSON ConfigFormat = "" // JSON is the default for existing clients.
+	FormatTOML ConfigFormat = "toml"
 )
 
 // TransportType indicates whether the MCP server uses stdio or HTTP.
