@@ -1572,7 +1572,7 @@ func collectInnerStmts(stmt *syntax.Stmt) []*syntax.Stmt {
 
 // defuseStmt creates a shallow copy of an unsafe statement with dangerous
 // features removed: Background cleared, unsupported redirects stripped. If the
-// resulting stmt passes nodeHasUnsafe (e.g., it still contains ProcSubst in
+// resulting stmt still triggers nodeHasUnsafe (e.g., it still contains ProcSubst in
 // CallExpr args), returns nil — the caller should use AST fallback instead.
 //
 // Redirect filtering strips ops that the interpreter doesn't execute (returns
@@ -1634,8 +1634,8 @@ func mergeRedirPaths(target *parsedCommand, stmt *syntax.Stmt, keptRedirs []*syn
 // extractFromAST walks the parsed AST and extracts commands from CallExpr nodes
 // without running the interpreter. This is the fallback when the interpreter
 // cannot handle certain constructs (backgrounded commands, coproc, process
-// substitution, pattern.go crash triggers). It extracts command names, literal
-// arguments, and redirect paths from statements.
+// substitution, or conditions that depend on the host). It extracts command
+// names, literal arguments, and redirect paths from statements.
 //
 // When skipInner is true, ProcSubst and CoprocClause subtrees are skipped;
 // the caller handles them separately via collectInnerStmts + interpretation.
@@ -1879,37 +1879,10 @@ func wordHasExpansion(w *syntax.Word) bool {
 	return false
 }
 
-// nodeHasUnsafe checks for AST nodes that the mvdan.cc/sh interpreter cannot
-// safely handle. Flagged statements are routed to the hybrid path where
-// defuseStmt strips the problematic constructs before interpretation.
-//
-// Two categories of guards:
-//
-// Category A — CRASH / HANG (must skip interpreter entirely):
-//
-//   - Background (cmd &): spawns goroutines where panics are unrecoverable
-//     via defer/recover
-//
-//   - CoprocClause: same goroutine issue
-//
-//   - ProcSubst >(cmd)/<(cmd): hangs in dry-run (FIFO deadlock)
-//
-//   - shopt -p / shopt -q: panics "unhandled shopt flag" (builtin.go:795)
-//
-//     Previously guarded but fixed upstream (v3.13.1-0.20260326):
-//
-//   - Non-ASCII globs, U+FFFD, control chars in Lit (pattern.go panic)
-//
-//   - declare -n (nameref) + array append (vars.go:423 panic)
-//     These are now caught by the general defer/recover in runShellFileInterp.
-//
-// Category B — UNSUPPORTED REDIRECT (no crash, but command not executed):
-//   - fd >= 3 redirects, fd dup (DplIn/DplOut), RdrClob, RdrInOut, etc.
-//   - These no longer panic (fixed in mvdan.cc/sh v3.13.1-0.20260321) but
-//     the interpreter returns an error without running the command.
-//     defuseStmt strips them so the command part still gets interpreted.
-//
-// Accepts any syntax.Node (File, Stmt, etc.) for per-statement granularity.
+// nodeHasUnsafe selects statements that need hybrid extraction. The dry
+// runner cannot model asynchronous jobs or process substitution, and an
+// unsupported redirect prevents the interpreter from running the command.
+// Some conditions also require static extraction to cover both branches.
 func nodeHasUnsafe(root syntax.Node) bool {
 	found := false
 	syntax.Walk(root, func(node syntax.Node) bool {
@@ -1917,56 +1890,28 @@ func nodeHasUnsafe(root syntax.Node) bool {
 			return false
 		}
 		switch n := node.(type) {
-
-		// --- Category A: crash / hang guards ---
-
 		case *syntax.Stmt:
-			if n.Background {
-				found = true
-				return false
-			}
-		case *syntax.CoprocClause:
+			found = n.Background
+		case *syntax.CoprocClause, *syntax.ProcSubst:
 			found = true
-			return false
-		case *syntax.ProcSubst:
-			found = true
-			return false
-
 		case *syntax.CallExpr:
-			if callHasUnsafeBuiltin(n) {
-				found = true
-				return false
-			}
-		case *syntax.TestClause:
-			if testClauseHasUnsafeOp(n) {
-				found = true
-				return false
-			}
-
-		// --- Category B: unsupported redirect ops (no crash) ---
-
+			found = callNeedsStaticAnalysis(n)
+		case *syntax.UnaryTest:
+			// [[ -N file ]] depends on file timestamps unavailable in dry runs.
+			found = n.Op == syntax.TsModif
 		case *syntax.Redirect:
-			if !interpSupportsRedirect(n) {
-				found = true
-				return false
-			}
+			found = !interpSupportsRedirect(n)
 		}
-		return true
+		return !found
 	})
 	return found
 }
 
-// callHasUnsafeBuiltin returns true if a CallExpr invokes a builtin that
-// panics in the interpreter. Currently detects:
-//   - shopt -p / shopt -q: panics with "unhandled shopt flag" (builtin.go:795)
-//   - test -N / [ -N: panics with "unhandled unary test op: -N" (test.go:215)
-//
-// Checks all arg positions for the command name to handle "command shopt -p"
-// and "builtin shopt -p". Also detects combined flags like "-sp".
-// Bypasses via variable indirection ($S -p) or eval are caught by the
-// defer/recover in runShellFileInterp (safe as long as not backgrounded,
-// which is separately guarded).
-func callHasUnsafeBuiltin(call *syntax.CallExpr) bool {
+// callNeedsStaticAnalysis recognizes conditions whose exit status in the
+// dry runner can differ from Bash. In mvdan.cc/sh v3.15.0, shopt -p is
+// unsupported, shopt -q queries runner-local options, and test -N needs
+// file metadata. Keep conditional commands visible to the AST extractor.
+func callNeedsStaticAnalysis(call *syntax.CallExpr) bool {
 	if len(call.Args) < 2 {
 		return false
 	}
@@ -2002,25 +1947,6 @@ func callHasUnsafeBuiltin(call *syntax.CallExpr) bool {
 		}
 	}
 	return false
-}
-
-// testClauseHasUnsafeOp returns true if a [[ ]] test clause uses a unary
-// operator that panics in the interpreter.
-//   - -N: panics with "unhandled unary test op: -N" (test.go:215)
-func testClauseHasUnsafeOp(tc *syntax.TestClause) bool {
-	unsafe := false
-	syntax.Walk(tc, func(node syntax.Node) bool {
-		if unsafe {
-			return false
-		}
-		ue, ok := node.(*syntax.UnaryTest)
-		if ok && ue.Op == syntax.TsModif {
-			unsafe = true
-			return false
-		}
-		return true
-	})
-	return unsafe
 }
 
 // interpSupportsRedirect returns true if the mvdan.cc/sh interpreter can

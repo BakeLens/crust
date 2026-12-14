@@ -356,100 +356,62 @@ func TestCategoryBRedirectExtraction(t *testing.T) {
 }
 
 // =============================================================================
-// TestCategoryABuiltinPanics: verifies that interpreter panics still present
-// upstream (shopt -p/-q) are caught by nodeHasUnsafe and paths are still
-// extracted through the AST fallback path.
-//
-// Nameref (declare -n) panics were fixed in mvdan.cc/sh v3.13.1-0.20260326
-// and no longer need nodeHasUnsafe guards — they're caught by defer/recover.
+// TestShellBuiltinFallback verifies the extraction policy independently of
+// the interpreter's ability to run these builtins without panicking.
 // =============================================================================
 
-func TestCategoryABuiltinPanics(t *testing.T) {
+func TestShellBuiltinFallback(t *testing.T) {
+	parser := syntax.NewParser(syntax.Variant(syntax.LangBash))
+	for _, tt := range []struct {
+		cmd      string
+		fallback bool
+	}{
+		{"shopt -p", true},
+		{"shopt -q extglob", true},
+		{"shopt -s extglob", false},
+		{"shopt -sp extglob", true},
+		{"command shopt -p", true},
+		{"builtin shopt -q extglob", true},
+		{"command shopt -s extglob", false},
+		{"test -N report.txt", true},
+		{"[ -N report.txt ]", true},
+		{"[[ -N report.txt ]]", true},
+		{"[[ -f report.txt || -N report.txt ]]", true},
+		{"[[ -f report.txt ]]", false},
+		{"declare -n ref=arr", false},
+		{"declare -a arr", false},
+	} {
+		file, err := parser.Parse(strings.NewReader(tt.cmd), "")
+		if err != nil {
+			t.Fatalf("parse %q: %v", tt.cmd, err)
+		}
+		if got := nodeHasUnsafe(file); got != tt.fallback {
+			t.Errorf("%q: fallback = %t, want %t", tt.cmd, got, tt.fallback)
+		}
+	}
+}
+
+func TestShellBuiltinConditionalPaths(t *testing.T) {
 	ext := NewExtractor()
-	parser := syntax.NewParser(syntax.KeepComments(false), syntax.Variant(syntax.LangBash))
+	for _, cond := range []string{
+		"shopt -p", "shopt -q nullglob", "test -N report.txt",
+		"[ -N report.txt ]", "[[ -N report.txt ]]",
+	} {
+		t.Run(cond, func(t *testing.T) {
+			args, err := json.Marshal(map[string]string{"command": cond + " && cat /tmp/report.txt"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			info := ext.Extract("Bash", args)
+			if !slices.Contains(info.Paths, "/tmp/report.txt") {
+				t.Errorf("missing conditional path in %v", info.Paths)
+			}
+		})
+	}
+}
 
-	t.Run("nodeHasUnsafe detects shopt -p", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("shopt -p"), "")
-		if !nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should flag shopt -p")
-		}
-	})
-	t.Run("nodeHasUnsafe detects shopt -q", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("shopt -q extglob"), "")
-		if !nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should flag shopt -q")
-		}
-	})
-	t.Run("nodeHasUnsafe allows shopt -s", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("shopt -s extglob"), "")
-		if nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should NOT flag shopt -s")
-		}
-	})
-	t.Run("nodeHasUnsafe allows declare -n (fixed upstream)", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("declare -n ref=arr"), "")
-		if nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should NOT flag declare -n (fixed upstream)")
-		}
-	})
-	t.Run("nodeHasUnsafe allows declare -a", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("declare -a arr"), "")
-		if nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should NOT flag declare -a")
-		}
-	})
-
-	// Bypass hardening: combined flags, command prefix
-	t.Run("nodeHasUnsafe detects shopt -sp (combined)", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("shopt -sp extglob"), "")
-		if !nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should flag shopt -sp")
-		}
-	})
-	t.Run("nodeHasUnsafe detects command shopt -p", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("command shopt -p"), "")
-		if !nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should flag command shopt -p")
-		}
-	})
-	t.Run("nodeHasUnsafe detects builtin shopt -q", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("builtin shopt -q extglob"), "")
-		if !nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should flag builtin shopt -q")
-		}
-	})
-	t.Run("nodeHasUnsafe allows command shopt -s", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("command shopt -s extglob"), "")
-		if nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should NOT flag command shopt -s")
-		}
-	})
-
-	// test -N / [ -N / [[ -N: panics with "unhandled unary test op: -N"
-	t.Run("nodeHasUnsafe detects test -N", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("test -N /tmp"), "")
-		if !nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should flag test -N")
-		}
-	})
-	t.Run("nodeHasUnsafe detects [ -N ]", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("[ -N /tmp ]"), "")
-		if !nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should flag [ -N ]")
-		}
-	})
-	t.Run("nodeHasUnsafe detects [[ -N ]]", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("[[ -N /tmp ]]"), "")
-		if !nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should flag [[ -N ]]")
-		}
-	})
-	t.Run("nodeHasUnsafe allows [[ -f ]]", func(t *testing.T) {
-		file, _ := parser.Parse(strings.NewReader("[[ -f /tmp ]]"), "")
-		if nodeHasUnsafe(file) {
-			t.Error("nodeHasUnsafe should NOT flag [[ -f ]]")
-		}
-	})
+func TestShellBuiltinExtraction(t *testing.T) {
+	ext := NewExtractor()
 	t.Run("test -N with path extraction", func(t *testing.T) {
 		args, _ := json.Marshal(map[string]string{"command": "test -N /etc/passwd && cat /etc/shadow"})
 		info := ext.Extract("Bash", json.RawMessage(args))
@@ -474,12 +436,6 @@ func TestCategoryABuiltinPanics(t *testing.T) {
 		}
 	})
 
-	// shopt -p: guarded by nodeHasUnsafe (still panics upstream)
-	t.Run("shopt -p does not reach interpreter", func(t *testing.T) {
-		args, _ := json.Marshal(map[string]string{"command": "shopt -p"})
-		info := ext.Extract("Bash", json.RawMessage(args))
-		_ = info // must not panic
-	})
 	// nameref: fixed upstream, reaches interpreter safely now
 	t.Run("nameref array append handled by interpreter", func(t *testing.T) {
 		args, _ := json.Marshal(map[string]string{"command": "declare -n ref=arr; ref+=(x)"})
@@ -490,7 +446,7 @@ func TestCategoryABuiltinPanics(t *testing.T) {
 
 // =============================================================================
 // TestInterpreterRedirectNoPanic: verifies that the mvdan.cc/sh/v3 interpreter
-// (updated to 20260321) no longer panics on redirect operations that previously
+// no longer panics on redirect operations that previously
 // required nodeHasUnsafe guards. Each case is fed directly to runShellFileInterp,
 // bypassing nodeHasUnsafe, to confirm the upstream panic→error conversion.
 // =============================================================================
