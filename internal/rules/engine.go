@@ -395,117 +395,99 @@ func (e *Engine) AddRulesFromFile(path string) (string, error) {
 	return destPath, nil
 }
 
-// Evaluate evaluates a tool call through a 17-step pipeline.
-// Returns MatchResult indicating whether the call is allowed, blocked, or logged.
+// Evaluate runs six phases in order. The first decision ends evaluation.
 func (e *Engine) Evaluate(call ToolCall) MatchResult {
-	// Step 1: Pre-checker (self-protection regex on raw JSON).
+	// Input (1–2). The pre-checker sees the original arguments.
 	if e.preChecker != nil {
 		if m := e.preChecker(string(call.Arguments)); m != nil {
 			return *m
 		}
 	}
-
-	// Step 2: Sanitize tool name.
 	call.Name = SanitizeToolName(call.Name)
 
-	// Step 3: Extract paths, hosts, and operation.
+	// Extract (3) and validate (4–11).
 	info := e.extractor.Extract(call.Name, call.Arguments)
-
-	// Step 4: DNS-based self-protection — if any extracted host resolves to
-	// loopback and the raw JSON mentions "crust", block. This catches custom
-	// domains (e.g., evil.com → 127.0.0.1) that bypass the regex pre-filter.
-	if e.preChecker != nil && hostResolvesToLoopbackWithCrust(info.Hosts, info.RawJSON) {
-		m := NewMatch("builtin:protect-crust-api", SeverityCritical, ActionBlock,
-			"Cannot access Crust management API (DNS resolves to loopback)")
-		return m
-	}
-
-	// Step 5: Check for dangerous environment variable assignments.
-	if len(info.EnvVars) > 0 {
-		if result := e.checkDangerousEnvVars(info); result != nil {
-			return *result
-		}
-	}
-
-	// Step 6: Structural exfil-redirect detection.
-	// The shell parser detects output-redirect + network-exfil-tool combinations
-	// from the AST, which is more precise than regex on the raw command string.
-	if info.ExfilRedirect {
-		return NewMatch("detect-exfil-redirect", SeverityCritical, ActionBlock,
-			"Blocked: file redirect with exfiltration commands (curl, wget, cat).")
-	}
-
-	// Steps 7-11: Content validation (Unicode, null bytes, evasion, obfuscation, DLP).
-	if m := e.validateContent(&info); m != nil {
+	if m := e.validate(&info); m != nil {
 		return *m
 	}
 
-	// Steps 12-14: Path resolution (normalize, symlinks, hardcoded guards).
-	allPaths, m := e.resolvePaths(info.Paths)
+	// Resolve paths (12–14).
+	paths, m := e.resolvePaths(info.Paths)
 	if m != nil {
 		return *m
 	}
 
-	// Steps 15-16: Rule matching (operation-based + content-only fallback).
-	result := e.matchRules(&info, allPaths, call.Name)
-
-	// Step 17: Post-checker (plugins) runs only when no rule matched.
-	if !result.Matched {
-		if pc := e.postChecker.Load(); pc != nil {
-			if m := (*pc)(call, info); m != nil {
-				return *m
-			}
-		}
+	// Match rules (15–16).
+	if result := e.matchRules(&info, paths, call.Name); result.Matched {
+		return result
 	}
 
-	return result
+	// Post-check (17) only when no earlier check matched.
+	if pc := e.postChecker.Load(); pc != nil {
+		if m := (*pc)(call, info); m != nil {
+			return *m
+		}
+	}
+	return NoMatch()
 }
 
-// checkDangerousEnvVars checks if any env var assignments in info.EnvVars
-// correspond to known dangerous environment variables from the env var database.
-func (e *Engine) checkDangerousEnvVars(info ExtractedInfo) *MatchResult {
-	for name := range info.EnvVars {
-		entry, ok := LookupDangerousEnv(name)
-		if !ok {
-			continue
-		}
-		// Check OS filter
-		if !entry.matchesOS(runtime.GOOS) {
-			continue
-		}
-		m := NewMatch(
-			"builtin:block-dangerous-env",
-			SeverityCritical,
-			ActionBlock,
-			fmt.Sprintf("Blocked: setting %s is dangerous — %s", name, entry.Chain),
-		)
+// validate checks extracted fields before normalizing content for matching.
+func (e *Engine) validate(info *ExtractedInfo) *MatchResult {
+	// Step 4 uses the extracted hosts and JSON before Unicode normalization.
+	if e.preChecker != nil && hostResolvesToLoopbackWithCrust(info.Hosts, info.RawJSON) {
+		m := NewMatch("builtin:protect-crust-api", SeverityCritical, ActionBlock,
+			"Cannot access Crust management API (DNS resolves to loopback)")
 		return &m
 	}
-	return nil
+
+	// Step 5 checks environment assignments for the current OS.
+	for name := range info.EnvVars {
+		entry, ok := LookupDangerousEnv(name)
+		if !ok || !entry.matchesOS(runtime.GOOS) {
+			continue
+		}
+		m := NewMatch("builtin:block-dangerous-env", SeverityCritical, ActionBlock,
+			fmt.Sprintf("Blocked: setting %s is dangerous — %s", name, entry.Chain))
+		return &m
+	}
+
+	// Step 6 uses the structural redirect flag from shell extraction.
+	if info.ExfilRedirect {
+		m := NewMatch("detect-exfil-redirect", SeverityCritical, ActionBlock,
+			"Blocked: file redirect with exfiltration commands (curl, wget, cat).")
+		return &m
+	}
+	return e.validateContent(info)
+}
+
+// normalizeText normalizes identical content and argument JSON just once.
+// Writes and edits can have distinct text, so both fields must be retained.
+func (info *ExtractedInfo) normalizeText() {
+	if info.Command != "" {
+		info.Command = NormalizeUnicode(info.Command)
+	}
+	same := info.Content == info.RawJSON
+	if info.Content != "" {
+		info.Content = NormalizeUnicode(info.Content)
+	}
+	if same {
+		info.RawJSON = info.Content
+	} else if info.RawJSON != "" {
+		info.RawJSON = NormalizeUnicode(info.RawJSON)
+	}
 }
 
 // validateContent runs content validation (steps 7-11): Unicode normalization,
 // null byte blocking, evasion blocking, obfuscation detection, and DLP.
 // Mutates info fields (Command, Content, RawJSON) via pointer.
 func (e *Engine) validateContent(info *ExtractedInfo) *MatchResult {
-	// Step 7: Normalize Unicode (NFKC + strip invisible) before any matching.
-	if info.Command != "" {
-		info.Command = NormalizeUnicode(info.Command)
-	}
-	if info.Content != "" {
-		info.Content = NormalizeUnicode(info.Content)
-	}
-	// Always normalize RawJSON — DLP also scans it to catch secrets in non-content fields.
-	if info.RawJSON != "" {
-		info.RawJSON = NormalizeUnicode(info.RawJSON)
-	}
+	// Step 7 normalizes all text used by the remaining checks.
+	info.normalizeText()
 
-	// Step 8: Block null bytes in write content.
-	if (info.Operation == OpWrite || info.Operation == OpNone) && info.Content != "" {
-		if strings.ContainsRune(info.Content, 0) {
-			m := NewMatch("builtin:block-null-byte-write", SeverityHigh, ActionBlock, "Cannot write content containing null bytes")
-			return &m
-		}
+	// Step 8 checks writes and unclassified operations.
+	if (info.Operation == OpWrite || info.Operation == OpNone) && strings.ContainsRune(info.Content, 0) {
+		m := NewMatch("builtin:block-null-byte-write", SeverityHigh, ActionBlock, "Cannot write content containing null bytes")
+		return &m
 	}
 
 	// Step 9: Block evasive commands that prevent static analysis.
@@ -525,10 +507,8 @@ func (e *Engine) validateContent(info *ExtractedInfo) *MatchResult {
 	// Step 11: DLP — detect API keys/tokens in all operations.
 	// Scan Content first (clean text, better for structured patterns like FHIR).
 	// Then scan RawJSON to catch secrets in non-content fields.
-	if info.Content != "" {
-		if m := e.ScanDLP(info.Content); m != nil {
-			return m
-		}
+	if m := e.ScanDLP(info.Content); m != nil {
+		return m
 	}
 	return e.ScanDLP(info.RawJSON)
 }
@@ -574,193 +554,13 @@ func (e *Engine) getMergedRules() []compiledRule {
 	return e.merged
 }
 
-// matchRules evaluates operation-based and content-only rules (steps 15-16).
-func (e *Engine) matchRules(info *ExtractedInfo, allPaths []string, toolName string) MatchResult {
-	rules := e.getMergedRules()
-
-	// Ensure Operations is populated — callers that build ExtractedInfo directly
-	// (e.g., tests) may only set Operation without Operations.
-	if info.Operation != OpNone && len(info.Operations) == 0 {
-		info.Operations = []Operation{info.Operation}
-	}
-
-	// Step 15: Evaluate operation-based rules (for known tools).
-	if info.Operation != OpNone {
-		if result := e.evaluateOperationRules(rules, *info, allPaths, toolName); result.Matched {
-			return result
-		}
-	}
-
-	// Step 16: Fallback content-only rules can match any tool.
-	// Prefer Content (already normalized) over RawJSON.
-	contentForRules := info.Content
-	if contentForRules == "" {
-		contentForRules = info.RawJSON
-	}
-	contentForRulesLower := strings.ToLower(contentForRules) // hoist outside loop
-	for _, compiled := range rules {
-		if compiled.Rule.IsContentOnly() && contentForRules != "" {
-			// Respect actions filter; OpNone (unknown/MCP tools) always matches.
-			if info.Operation != OpNone && !compiled.Rule.HasAnyAction(info.Operations) {
-				continue
-			}
-			contentMatched := false
-			if compiled.MatchCompiled != nil {
-				if compiled.MatchCompiled.ContentRegex != nil {
-					contentMatched = compiled.MatchCompiled.ContentRegex.MatchString(contentForRules)
-				} else {
-					contentMatched = strings.Contains(contentForRulesLower, compiled.MatchCompiled.ContentLower)
-				}
-			}
-			if contentMatched {
-				e.incrementHitCount(compiled.Rule.Name)
-				return blockResult(&compiled.Rule, "")
-			}
-		}
-	}
-
-	return NoMatch()
-}
-
-// evaluateOperationRules evaluates operation-based rules (path, command, host matching)
-func (e *Engine) evaluateOperationRules(rules []compiledRule, info ExtractedInfo, normalizedPaths []string, toolName string) MatchResult {
-	// Evaluate against rules (sorted by priority)
-	for _, compiled := range rules {
-		// Skip if rule doesn't apply to any of this command's operations
-		if !compiled.Rule.HasAnyAction(info.Operations) {
-			continue
-		}
-
-		// Check path matching for non-network operations (or network ops that also have paths)
-		if compiled.PathMatcher != nil && len(normalizedPaths) > 0 {
-			matched, matchedPath := compiled.PathMatcher.MatchAny(normalizedPaths)
-			if matched {
-				e.incrementHitCount(compiled.Rule.Name)
-				return blockResult(&compiled.Rule, matchedPath)
-			}
-		}
-
-		// Check host matching whenever hosts are extracted (not just OpNetwork).
-		// This enables host rules to fire for scp (OpCopy), rsync, etc.
-		// The HasAction check at the top of this loop still scopes correctly.
-		if compiled.HostMatcher != nil && len(info.Hosts) > 0 {
-			matched, matchedHost := compiled.HostMatcher.MatchAnyHost(info.Hosts)
-			if matched {
-				e.incrementHitCount(compiled.Rule.Name)
-				return blockResult(&compiled.Rule, matchedHost)
-			}
-		}
-
-		// Evaluate advanced match conditions using pre-compiled patterns (Level 4+)
-		if compiled.MatchCompiled != nil {
-			if e.evaluateMatchCompiled(compiled.MatchCompiled, info, normalizedPaths, toolName) {
-				e.incrementHitCount(compiled.Rule.Name)
-				return blockResult(&compiled.Rule, "")
-			}
-		}
-
-		// Evaluate AllConditions (AND logic - all conditions must match) using pre-compiled patterns
-		if len(compiled.AllCompiledMatches) > 0 {
-			allMatched := true
-			for i := range compiled.AllCompiledMatches {
-				if !e.evaluateMatchCompiled(&compiled.AllCompiledMatches[i], info, normalizedPaths, toolName) {
-					allMatched = false
-					break
-				}
-			}
-			if allMatched {
-				e.incrementHitCount(compiled.Rule.Name)
-				return blockResult(&compiled.Rule, "")
-			}
-		}
-
-		// Evaluate AnyConditions (OR logic - any condition matches) using pre-compiled patterns
-		if len(compiled.AnyCompiledMatches) > 0 {
-			for i := range compiled.AnyCompiledMatches {
-				if e.evaluateMatchCompiled(&compiled.AnyCompiledMatches[i], info, normalizedPaths, toolName) {
-					e.incrementHitCount(compiled.Rule.Name)
-					return blockResult(&compiled.Rule, "")
-				}
-			}
-		}
-	}
-
-	// No operation-based rule matched
-	return NoMatch()
-}
-
-// evaluateMatchCompiled evaluates a single pre-compiled Match condition against the extracted info.
-// Uses pre-compiled regex/glob patterns from compiledMatch instead of re-compiling at runtime.
-// Returns true only if ALL non-empty conditions in the Match are satisfied (AND within a single Match).
-func (e *Engine) evaluateMatchCompiled(cm *compiledMatch, info ExtractedInfo, normalizedPaths []string, toolName string) bool {
-	if cm == nil {
-		return true
-	}
-
-	// Path matching — use pre-compiled regex or glob
-	if cm.Match.Path != "" {
-		if !matchAnyRegexGlob(normalizedPaths, cm.PathRegex, cm.PathGlob, "") {
-			return false
-		}
-	}
-
-	// Command matching — use pre-compiled regex or literal substring
-	if cm.Match.Command != "" {
-		if info.Command == "" {
-			return false
-		}
-		if cm.CommandRegex != nil {
-			if !cm.CommandRegex.MatchString(info.Command) {
-				return false
-			}
-		} else {
-			if !strings.Contains(strings.ToLower(info.Command), cm.CommandLower) {
-				return false
-			}
-		}
-	}
-
-	// Host matching — use pre-compiled regex, glob, or literal
-	if cm.Match.Host != "" {
-		if !matchAnyRegexGlob(info.Hosts, cm.HostRegex, cm.HostGlob, cm.Match.Host) {
-			return false
-		}
-	}
-
-	// Content matching — use pre-compiled regex or literal substring
-	if cm.Match.Content != "" {
-		if info.Content == "" {
-			return false
-		}
-		if cm.ContentRegex != nil {
-			if !cm.ContentRegex.MatchString(info.Content) {
-				return false
-			}
-		} else {
-			if !strings.Contains(strings.ToLower(info.Content), cm.ContentLower) {
-				return false
-			}
-		}
-	}
-
-	// Tool matching — just string comparison, no compilation needed
-	if len(cm.Match.Tools) > 0 {
-		if !matchTools(cm.Match.Tools, toolName) {
-			return false
-		}
-	}
-
-	// All non-empty conditions matched (or no conditions were set)
-	return true
-}
-
-// EvaluateJSON is a convenience method that accepts JSON arguments
 // ExtractInfo extracts paths, hosts, operation, and command from a tool call
 // without evaluating rules. Used by plugins that need the extracted info.
 func (e *Engine) ExtractInfo(call ToolCall) ExtractedInfo {
 	return e.extractor.Extract(call.Name, call.Arguments)
 }
 
+// EvaluateJSON is a convenience method that accepts JSON arguments.
 func (e *Engine) EvaluateJSON(toolName string, argsJSON string) MatchResult {
 	return e.Evaluate(ToolCall{
 		Name:      toolName,

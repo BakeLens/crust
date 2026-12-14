@@ -1,6 +1,6 @@
 # Shell Command Parsing Workflow
 
-Shell analysis runs during **step 3** of the [rule evaluation pipeline](how-it-works.md#architecture). [`extractBashCommand`](../internal/rules/extractor_shell.go) builds a command string for matching and extracts operations, paths, hosts and environment changes.
+Shell analysis runs during **step 3** of the [rule evaluation pipeline](how-it-works.md#rule-evaluation). [`extractBashCommand`](../internal/rules/extractor_shell.go) builds a command string for matching and extracts operations, paths, hosts and environment changes.
 
 ## Pipeline
 

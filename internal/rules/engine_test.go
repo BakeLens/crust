@@ -867,9 +867,8 @@ func TestMatchRules_PathRuleBlocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := ExtractedInfo{
-		Operation: OpRead,
-	}
+	var info ExtractedInfo
+	info.addOperation(OpRead)
 	result := e.matchRules(&info, []string{"/home/user/.env"}, "Bash")
 	if !result.Matched {
 		t.Error("expected path rule to match")
@@ -918,9 +917,8 @@ func TestMatchRules_NoMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := ExtractedInfo{
-		Operation: OpRead,
-	}
+	var info ExtractedInfo
+	info.addOperation(OpRead)
 	result := e.matchRules(&info, []string{"/tmp/safe.txt"}, "Bash")
 	if result.Matched {
 		t.Errorf("expected no match, got rule=%s", result.RuleName)

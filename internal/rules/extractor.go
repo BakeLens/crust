@@ -330,12 +330,12 @@ func (e *Extractor) Extract(toolName string, args json.RawMessage) ExtractedInfo
 	// writes them back as plain text. This prevents bypassing content-only rules
 	// by encoding "localhost" as "\u006c\u006f\u0063\u0061\u006c\u0068\u006f\u0073\u0074".
 	if normalized, err := json.Marshal(info.RawArgs); err == nil {
-		info.Content = string(normalized)
 		info.RawJSON = string(normalized)
 	} else {
-		info.Content = string(args)
 		info.RawJSON = string(args)
 	}
+	// Tool-specific extraction can replace Content with a narrower value.
+	info.Content = info.RawJSON
 
 	// SECURITY: Normalize field names to canonical form (lowercase, no underscores/hyphens).
 	// JSON keys are case-sensitive, so {"Command": "rm -rf /"} would bypass

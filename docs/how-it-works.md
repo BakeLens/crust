@@ -18,34 +18,34 @@ Agent Request ──▶ [Layer 0: Outbound DLP] ──▶ LLM ──▶ [Layer 1
                                     ↓ STRIP
                              Sensitive attributes,
                              tool arguments, URL params
-
-Rule Evaluation (17-step pipeline)
-  1.  Optional self-protection pre-check on original arguments
-  2.  Sanitize tool name → strip null bytes, control chars
-  3.  Extract paths, hosts, commands, content from tool arguments
-  4.  DNS loopback check when self-protection is configured
-  5.  Dangerous env var check → LD_PRELOAD, PATH poisoning, etc.
-  6.  Exfil-redirect detection → AST-based redirect + network tool combo
-  7.  Normalize Unicode in the command, content and full argument JSON
-  8.  Block null bytes in content for writes and unclassified operations
-  9.  Block evasive commands (fork bombs, unparseable shell)
-  10. Detect encoding obfuscation (base64, hex)
-  11. DLP Secret Detection → API keys/tokens + crypto keys (BIP39, xprv, WIF)
-  12. Prepare paths → filter shell globs, normalize, expand filesystem globs
-  13. Resolve symlinks → match both original and resolved
-  14. Hardcoded path guards → /proc, crypto wallets (after symlink resolution)
-  15. Operation-based rules → path/command/host matching
-  16. Content-only rules → prefer content, otherwise use argument JSON
-  17. Optional plugin post-check if no earlier check matched
 ```
 
 **Layer 0 (Outbound DLP):** Runs DLP secret detection on all message content (plain text, tool results, and other text blocks) before the request reaches the LLM provider. Catches secrets that have leaked into the conversation context — API keys in tool results, credentials in user messages, private keys in code snippets.
 
 **Layer 2 (Privacy Sanitization):** All management API responses pass through `telemetry/sanitize.go` before leaving the process. Strips LLM message bodies (`input.value`, `output.value`), tool call arguments (`tool.parameters`), and URL query parameters (which may contain API keys). Raw data remains in the local SQLite database for forensic inspection via `sqlite3`. This layer protects against shoulder-surfing the TUI, API responses accidentally included in bug reports, and local processes scraping the management API.
 
-[**Rule engine**](../internal/rules/engine.go) returns as soon as a check produces a decision. Steps 1 and 4 depend on the configured self-protection callback. Step 17 calls the [plugin registry](plugins.md#integration) only on an engine with a post-checker and only if no earlier check matched.
+## Rule evaluation
 
-The [Go SDK](../sdk/README.md) creates an engine without those callbacks. `Evaluate` checks one tool call. `ScanConfig` is a separate, explicit review of project settings.
+[`Engine.Evaluate`](../internal/rules/engine.go) groups 17 ordered checks into six phases. The first decision ends the evaluation.
+
+| Phase | Steps | Work |
+|---|---|---|
+| Input | 1–2 | Run the optional self-protection callback on the original arguments, then sanitize the tool name. |
+| Extract | 3 | Parse the arguments into [`ExtractedInfo`](../internal/rules/extractor.go), including operations, paths, hosts, command, content and environment changes. |
+| Validate | 4–11 | Check DNS loopback when self-protection is configured (4), environment assignments (5) and redirects (6). Normalize text (7), then check null bytes (8), evasion flags (9), encoding (10) and secrets (11). |
+| Resolve | 12–14 | Prepare filesystem paths and expand globs (12), resolve symlinks (13) and check path guards (14). Preserve both original and resolved paths for matching. |
+| Match | 15–16 | Evaluate applicable rules in order (15), then use the content-only fallback when needed (16). |
+| Post-check | 17 | Consult the configured [plugins](plugins.md#integration) only if no earlier check matched. |
+
+The extractor records all operations once. Validation reuses the normalized text when the extracted content and the full argument JSON are identical. When they differ, it keeps both so that the secret scanner can check fields outside the content.
+
+[Rule matching](../internal/rules/rule_matching.go) uses a single snapshot of the rules. Literal conditions share a lowercase copy of each field for the duration of one call. Regular expressions read the normalized text with its case preserved.
+
+For a known operation with nonempty content, step 15 already checks applicable content-only rules in order. With no extracted content, step 16 can check those rules against the full JSON after operation matching finishes. For an unknown operation, step 16 checks content-only rules directly, preferring extracted content over JSON.
+
+The [Go SDK](../sdk/README.md) creates an engine without the self-protection and plugin callbacks. `Evaluate` checks one tool call. `ScanConfig` is a separate, explicit review of project settings.
+
+## Protocol integrations
 
 **[MCP Gateway](mcp.md) (`crust wrap`):** Wraps [MCP](https://modelcontextprotocol.io) servers as a transparent stdio proxy. Inspects both directions — client→server requests (`tools/call`, `resources/read`) and server→client responses (DLP secret scanning). Works with any MCP server (filesystem, database, custom).
 

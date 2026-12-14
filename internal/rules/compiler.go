@@ -3,7 +3,6 @@ package rules
 import (
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/BakeLens/crust/internal/pathutil"
@@ -89,12 +88,6 @@ func matchAnyRegexGlob(items []string, re *regexp.Regexp, g *glob.Pattern, liter
 		}
 	}
 	return false
-}
-
-// matchTools checks if toolName (lowercase) is in the list of allowed tools
-func matchTools(tools []string, toolName string) bool {
-	toolLower := strings.ToLower(toolName)
-	return slices.Contains(tools, toolLower)
 }
 
 // sanitizePattern rejects patterns containing null bytes or control characters.

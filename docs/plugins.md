@@ -2,7 +2,7 @@
 
 ## Overview
 
-Plugins run at **step 17** of the [evaluation pipeline](how-it-works.md#architecture) when the engine has a `PostChecker` and no earlier check matched. A rule match ends evaluation even when its action is to log or alert.
+Plugins run at **step 17** of the [evaluation pipeline](how-it-works.md#rule-evaluation) when the engine has a `PostChecker` and no earlier check matched. A rule match ends evaluation even when its action is to log or alert.
 
 ```text
 Tool call → Steps 1–16
