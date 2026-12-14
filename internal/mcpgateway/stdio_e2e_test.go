@@ -1,9 +1,11 @@
 package mcpgateway
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,15 +43,31 @@ func runMCPE2E(t *testing.T, dir string, messages []string) []testResponse {
 	// Use dir as $HOME so that $HOME-based security rules (SSH keys, etc.)
 	// match files inside the test directory.
 	engine := testutil.NewEngineWithHome(t, dir)
-	input := strings.Join(messages, "\n") + "\n"
-	stdinR := io.NopCloser(strings.NewReader(input))
-	var stdout strings.Builder
+	// The filesystem server can exit on stdin EOF while async calls are
+	// still running. Keep the connection open until each request has a reply.
+	pending := make(map[string]bool)
+	for _, line := range messages {
+		var req jsonrpc.Message
+		if err := json.Unmarshal([]byte(line), &req); err != nil {
+			t.Fatal(err)
+		}
+		if req.IsRequest() {
+			pending[string(req.ID)] = true
+		}
+	}
 
+	client, proxy := net.Pipe()
+	defer client.Close()
+	deadline := time.Now().Add(30 * time.Second)
+	if err := client.SetDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan int, 1)
 	go func() {
+		defer proxy.Close()
 		done <- jsonrpc.RunProxy(engine,
 			[]string{"npx", "-y", "@modelcontextprotocol/server-filesystem", dir},
-			stdinR, &stdout, jsonrpc.ProxyConfig{
+			proxy, proxy, jsonrpc.ProxyConfig{
 				Log:          testLog,
 				ProcessLabel: "MCP server",
 				Inbound:      jsonrpc.PipeConfig{Label: "Client->Server", Protocol: "MCP", Convert: MCPMethodToToolCall},
@@ -57,10 +75,30 @@ func runMCPE2E(t *testing.T, dir string, messages []string) []testResponse {
 			})
 	}()
 
+	if _, err := io.WriteString(client, strings.Join(messages, "\n")+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	var responses []testResponse
+	reader := bufio.NewReader(client)
+	for len(pending) > 0 {
+		line, err := reader.ReadBytes('\n')
+		if err != nil {
+			t.Fatalf("reading MCP replies (pending %v): %v", pending, err)
+		}
+		var resp testResponse
+		if err := json.Unmarshal(line, &resp); err != nil {
+			t.Fatal(err)
+		}
+		responses = append(responses, resp)
+		if resp.Method == "" {
+			delete(pending, string(resp.ID))
+		}
+	}
+	client.Close()
 	select {
 	case <-done:
-		return parseResponses(t, stdout.String())
-	case <-time.After(30 * time.Second):
+		return responses
+	case <-time.After(time.Until(deadline)):
 		t.Fatal("E2E test timed out (30s)")
 		return nil
 	}

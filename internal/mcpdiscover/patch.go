@@ -1,9 +1,9 @@
 package mcpdiscover
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 
 	"github.com/BakeLens/crust/internal/fileutil"
@@ -56,92 +56,34 @@ func patchConfigFile(path string, client ClientDef, crustBin string) (int, error
 	if crustBin == "" {
 		return 0, errors.New("crust binary path is empty — cannot wrap MCP servers")
 	}
+	cfg, err := client.readConfig(path)
+	if err != nil {
+		return 0, err
+	}
+	maps.DeleteFunc(cfg.servers, func(_ string, srv MCPServer) bool {
+		return srv.Transport != TransportStdio || srv.AlreadyWrapped
+	})
+	if len(cfg.servers) == 0 {
+		return 0, nil
+	}
+	var newData []byte
+	var patched int
 	if client.Format == FormatTOML {
-		return patchTOMLConfigFile(path, client, crustBin)
+		newData, patched, err = patchTOML(cfg.data, client.ServersKey, cfg.servers, crustBin)
+	} else {
+		newData, patched, err = cfg.patchJSON(crustBin)
 	}
-	root, servers, origData, err := readServersMap(path, client.ServersKey)
-	if err != nil {
-		return 0, err
-	}
-	if root == nil || servers == nil {
-		return 0, nil
-	}
-
-	patched := 0
-	for name, raw := range servers {
-		var def map[string]any
-		if err := json.Unmarshal(raw, &def); err != nil || def == nil {
-			fmt.Fprintf(os.Stderr, "crust: mcp discover: skip %q: invalid JSON: %v\n", name, err)
-			continue
-		}
-
-		switch cmdVal := def["command"].(type) {
-		case string:
-			if cmdVal == "" {
-				continue
-			}
-			args := extractArgs(def)
-			if isCrustWrapped(cmdVal, args) {
-				continue
-			}
-			// Build new args: ["wrap", "--", originalCmd, ...originalArgs]
-			newArgs := make([]any, 0, 3+len(args))
-			newArgs = append(newArgs, "wrap", "--", cmdVal)
-			for _, a := range args {
-				newArgs = append(newArgs, a)
-			}
-			def["command"] = crustBin
-			def["args"] = newArgs
-		case []any:
-			// OpenCode format: "command": ["npx", "@playwright/mcp@latest"]
-			parts := extractStringSlice(cmdVal)
-			if client.Client != ClientOpenCode || len(parts) != len(cmdVal) || len(parts) == 0 || parts[0] == "" {
-				continue
-			}
-			if isCrustWrapped(parts[0], parts[1:]) {
-				continue
-			}
-			def["command"] = append([]string{crustBin, "wrap", "--"}, parts...)
-		default:
-			continue // HTTP/SSE transport — no command to wrap
-		}
-
-		newRaw, err := json.Marshal(def)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "crust: mcp discover: skip %q: marshal error: %v\n", name, err)
-			continue
-		}
-		servers[name] = json.RawMessage(newRaw)
-		patched++
-	}
-
-	if patched == 0 {
-		return 0, nil
-	}
-
-	// Re-marshal servers back into root (compact; outer MarshalIndent handles formatting).
-	newServers, err := json.Marshal(servers)
-	if err != nil {
-		return 0, err
-	}
-	root[client.ServersKey] = json.RawMessage(newServers)
-
-	newData, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
+	if err != nil || patched == 0 {
 		return 0, err
 	}
 
-	return writePatched(path, origData, append(newData, '\n'), patched)
-}
-
-func writePatched(path string, origData, newData []byte, patched int) (int, error) {
 	// Create whole-file backup (only if none exists yet).
 	backupPath := path + mcpBackupSuffix
 	if _, statErr := os.Stat(backupPath); statErr != nil {
 		if !os.IsNotExist(statErr) {
 			return 0, fmt.Errorf("cannot check backup %s: %w", backupPath, statErr)
 		}
-		if err := fileutil.SecureWriteFile(backupPath, origData); err != nil {
+		if err := fileutil.SecureWriteFile(backupPath, cfg.data); err != nil {
 			return 0, err
 		}
 	}
