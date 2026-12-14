@@ -17,9 +17,6 @@ import (
 // maxRequestBody is the maximum size of a POST request body (100MB).
 const maxRequestBody = 100 * 1024 * 1024
 
-// sessionHeader is the MCP session ID header.
-const sessionHeader = "Mcp-Session-Id"
-
 // sseMessageType is the SSE event type for JSON-RPC messages.
 const sseMessageType = "message"
 
@@ -152,7 +149,7 @@ func (g *HTTPGateway) handlePost(w http.ResponseWriter, r *http.Request) {
 	}
 	upReq.Header.Set("Content-Type", "application/json")
 	upReq.Header.Set("Accept", "application/json, text/event-stream")
-	g.copyMCPHeaders(r, upReq)
+	copyMCPHeaders(r, upReq)
 
 	upResp, err := g.client.Do(upReq)
 	if err != nil || upResp == nil {
@@ -189,7 +186,7 @@ func (g *HTTPGateway) handleGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	upReq.Header.Set("Accept", "text/event-stream")
-	g.copyMCPHeaders(r, upReq)
+	copyMCPHeaders(r, upReq)
 
 	upResp, err := g.client.Do(upReq)
 	if err != nil || upResp == nil {
@@ -265,7 +262,7 @@ func (g *HTTPGateway) handleDelete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to create upstream request", http.StatusInternalServerError)
 		return
 	}
-	g.copyMCPHeaders(r, upReq)
+	copyMCPHeaders(r, upReq)
 
 	upResp, err := g.client.Do(upReq)
 	if err != nil || upResp == nil {
@@ -378,16 +375,6 @@ func (g *HTTPGateway) proxySSEResponse(w http.ResponseWriter, r *http.Request, u
 		}
 		return event, true
 	})
-}
-
-// copyMCPHeaders copies MCP-relevant headers from client request to upstream request.
-func (g *HTTPGateway) copyMCPHeaders(from *http.Request, to *http.Request) {
-	if sid := from.Header.Get(sessionHeader); sid != "" {
-		to.Header.Set(sessionHeader, sid)
-	}
-	if lastID := from.Header.Get("Last-Event-ID"); lastID != "" {
-		to.Header.Set("Last-Event-ID", lastID)
-	}
 }
 
 // copyResponseHeaders copies response headers from upstream to client.

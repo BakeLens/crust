@@ -73,7 +73,11 @@ var KnownAgents = []AgentSignature{
 		},
 	},
 	{
-		Name:     "Codex",
+		Name:     "Gemini CLI",
+		ExeNames: []string{"gemini"},
+	},
+	{
+		Name:     "Codex CLI",
 		ExeNames: []string{"codex"},
 	},
 	{

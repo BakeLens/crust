@@ -11,8 +11,9 @@ import (
 type ClientDef struct {
 	Client     ClientType
 	ConfigPath func() string // returns the config file path (empty if unknown)
-	ServersKey string        // JSON key holding the servers map ("mcpServers" or "servers")
-	URLKeys    []string      // JSON keys for HTTP server URL ("url", "serverUrl")
+	Format     ConfigFormat  // FormatJSON (default) or FormatTOML
+	ServersKey string        // key/table holding servers ("mcpServers", "mcp", "mcp_servers")
+	URLKeys    []string      // keys for HTTP server URL ("url", "httpUrl", "serverUrl")
 }
 
 // ClientName returns the human-readable client name.
@@ -74,6 +75,25 @@ var knownClients = []ClientDef{
 		Client:     ClientNeovim,
 		ConfigPath: func() string { return homeJoin(".config", "mcphub", "servers.json") },
 		ServersKey: serversKeyMCP,
+		URLKeys:    []string{urlKeyDefault},
+	},
+	{
+		Client:     ClientGeminiCLI,
+		ConfigPath: func() string { return homeJoin(".gemini", "settings.json") },
+		ServersKey: serversKeyMCP,
+		URLKeys:    []string{urlKeyDefault, "httpUrl"},
+	},
+	{
+		Client:     ClientOpenCode,
+		ConfigPath: func() string { return homeJoin(".config", "opencode", "opencode.json") },
+		ServersKey: "mcp",
+		URLKeys:    []string{urlKeyDefault},
+	},
+	{
+		Client:     ClientCodexCLI,
+		ConfigPath: func() string { return homeJoin(".codex", "config.toml") },
+		Format:     FormatTOML,
+		ServersKey: "mcp_servers",
 		URLKeys:    []string{urlKeyDefault},
 	},
 }

@@ -56,6 +56,9 @@ func patchConfigFile(path string, client ClientDef, crustBin string) (int, error
 	if crustBin == "" {
 		return 0, errors.New("crust binary path is empty — cannot wrap MCP servers")
 	}
+	if client.Format == FormatTOML {
+		return patchTOMLConfigFile(path, client, crustBin)
+	}
 	root, servers, origData, err := readServersMap(path, client.ServersKey)
 	if err != nil {
 		return 0, err
@@ -72,25 +75,36 @@ func patchConfigFile(path string, client ClientDef, crustBin string) (int, error
 			continue
 		}
 
-		cmd, ok := def["command"].(string)
-		if !ok || cmd == "" {
+		switch cmdVal := def["command"].(type) {
+		case string:
+			if cmdVal == "" {
+				continue
+			}
+			args := extractArgs(def)
+			if isCrustWrapped(cmdVal, args) {
+				continue
+			}
+			// Build new args: ["wrap", "--", originalCmd, ...originalArgs]
+			newArgs := make([]any, 0, 3+len(args))
+			newArgs = append(newArgs, "wrap", "--", cmdVal)
+			for _, a := range args {
+				newArgs = append(newArgs, a)
+			}
+			def["command"] = crustBin
+			def["args"] = newArgs
+		case []any:
+			// OpenCode format: "command": ["npx", "@playwright/mcp@latest"]
+			parts := extractStringSlice(cmdVal)
+			if client.Client != ClientOpenCode || len(parts) != len(cmdVal) || len(parts) == 0 || parts[0] == "" {
+				continue
+			}
+			if isCrustWrapped(parts[0], parts[1:]) {
+				continue
+			}
+			def["command"] = append([]string{crustBin, "wrap", "--"}, parts...)
+		default:
 			continue // HTTP/SSE transport — no command to wrap
 		}
-
-		args := extractArgs(def)
-		if isCrustWrapped(cmd, args) {
-			continue
-		}
-
-		// Build new args: ["wrap", "--", originalCmd, ...originalArgs]
-		newArgs := make([]any, 0, 3+len(args))
-		newArgs = append(newArgs, "wrap", "--", cmd)
-		for _, a := range args {
-			newArgs = append(newArgs, a)
-		}
-
-		def["command"] = crustBin
-		def["args"] = newArgs
 
 		newRaw, err := json.Marshal(def)
 		if err != nil {
@@ -105,17 +119,6 @@ func patchConfigFile(path string, client ClientDef, crustBin string) (int, error
 		return 0, nil
 	}
 
-	// Create whole-file backup (only if none exists yet).
-	backupPath := path + mcpBackupSuffix
-	if _, statErr := os.Stat(backupPath); statErr != nil {
-		if !os.IsNotExist(statErr) {
-			return 0, fmt.Errorf("cannot check backup %s: %w", backupPath, statErr)
-		}
-		if err := fileutil.SecureWriteFile(backupPath, origData); err != nil {
-			return 0, err
-		}
-	}
-
 	// Re-marshal servers back into root (compact; outer MarshalIndent handles formatting).
 	newServers, err := json.Marshal(servers)
 	if err != nil {
@@ -128,7 +131,22 @@ func patchConfigFile(path string, client ClientDef, crustBin string) (int, error
 		return 0, err
 	}
 
-	return patched, fileutil.SecureWriteFile(path, append(newData, '\n'))
+	return writePatched(path, origData, append(newData, '\n'), patched)
+}
+
+func writePatched(path string, origData, newData []byte, patched int) (int, error) {
+	// Create whole-file backup (only if none exists yet).
+	backupPath := path + mcpBackupSuffix
+	if _, statErr := os.Stat(backupPath); statErr != nil {
+		if !os.IsNotExist(statErr) {
+			return 0, fmt.Errorf("cannot check backup %s: %w", backupPath, statErr)
+		}
+		if err := fileutil.SecureWriteFile(backupPath, origData); err != nil {
+			return 0, err
+		}
+	}
+
+	return patched, fileutil.SecureWriteFile(path, newData)
 }
 
 // RestoreConfig restores a single config file from its backup.
