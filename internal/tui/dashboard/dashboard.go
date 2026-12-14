@@ -63,12 +63,19 @@ type statsAggMsg struct {
 	coverage []CoverageTool
 }
 
+// Only decode fields used in the overview. Config values may contain secrets.
+type configWarning struct {
+	File     string `json:"file"`
+	Variable string `json:"variable"`
+}
+
 // model is the bubbletea model for the live dashboard.
 type model struct {
-	data         StatusData
-	mgmtClient   *http.Client
-	apiBase      string
-	proxyBaseURL string
+	configWarnings []configWarning
+	data           StatusData
+	mgmtClient     *http.Client
+	apiBase        string
+	proxyBaseURL   string
 
 	spinner spinner.Model
 
@@ -408,8 +415,10 @@ func applyChange(m *model, c monitor.Change) {
 		}
 
 	case monitor.ChangeConfigRedirect:
-		// Config redirect findings — informational for now.
-		// Future: display warning in TUI overview.
+		var warnings []configWarning
+		if json.Unmarshal(c.Payload, &warnings) == nil {
+			m.configWarnings = warnings
+		}
 
 	case monitor.ChangeSession:
 		// Session list updated. Decode and merge into the sessions tab.

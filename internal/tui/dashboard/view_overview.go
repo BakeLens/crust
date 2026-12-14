@@ -6,6 +6,7 @@ package dashboard
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -77,7 +78,7 @@ func (m model) renderTabBar() string {
 	return strings.Join(parts, "")
 }
 
-// renderOverview renders the existing status/metrics content (unchanged from original).
+// renderOverview renders status, configuration warnings, and metrics.
 // Stats here are aggregate in-memory counters since daemon start — all sessions combined.
 func (m model) renderOverview() string {
 	d := m.data
@@ -124,6 +125,22 @@ func (m model) renderOverview() string {
 
 	var sb strings.Builder
 	sb.WriteString(info + "\n\n")
+	if n := len(m.configWarnings); n > 0 {
+		sb.WriteString(tui.StyleWarning.Render(fmt.Sprintf("  %s Review configuration (%d)", tui.IconWarning, n)) + "\n")
+		const limit = 3
+		for _, w := range m.configWarnings[:min(n, limit)] {
+			file := filepath.Base(w.File)
+			if parent := filepath.Base(filepath.Dir(w.File)); parent == ".git" || parent == ".claude" {
+				file = filepath.Join(parent, file)
+			}
+			line := fmt.Sprintf("%q  %q", file, w.Variable)
+			sb.WriteString("    " + truncate(line, max(1, m.width-12)) + "\n")
+		}
+		if n > limit {
+			fmt.Fprintf(&sb, "    +%d more\n", n-limit)
+		}
+		sb.WriteByte('\n')
+	}
 	sb.WriteString(metricsTitle + "\n\n")
 	sb.WriteString(blockedStr + "\n\n")
 	sb.WriteString(logStr)
