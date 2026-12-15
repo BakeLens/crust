@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "records": [
     {
       "id": "CVE-2024-48919",
@@ -619,9 +619,13 @@
       "product": "miniOrange Secure MCP Server",
       "score": "8.8",
       "cwe": "CWE-352",
-      "status": "pending",
-      "summary": "Cross-site request forgery. The vendor marks 1.5.13 as unaffected.",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Cross-site request forgery in the WordPress plugin. The vendor marks 1.5.13 as unaffected.",
+      "source": "NVD",
+      "assessment": "The WordPress plugin must validate its own requests. Crust checks request origins only at its MCP HTTP gateway.",
+      "tests": [
+        "internal/mcpgateway/origin_test.go#TestCheckOrigin"
+      ]
     },
     {
       "id": "CVE-2026-21516",
@@ -969,9 +973,10 @@
       "product": "MCP Python SDK",
       "score": "7.1",
       "cwe": "CWE-639",
-      "status": "pending",
+      "status": "none",
       "summary": "HTTP session identity checks. Fixed in 1.27.2.",
-      "source": "GHSA"
+      "source": "GHSA",
+      "assessment": "The Python SDK must verify that the authenticated user owns the HTTP session. Crust does not manage SDK session ownership."
     },
     {
       "id": "CVE-2026-52870",
@@ -1251,9 +1256,13 @@
       "product": "mcp-server-git",
       "score": "7.8",
       "cwe": "CWE-829",
-      "status": "pending",
+      "status": "partial",
       "summary": "Git LFS filter handling. Fixed in 2026.11.27.",
-      "source": "GHSA"
+      "source": "GHSA",
+      "assessment": "Crust blocks intercepted agent writes to `.git/config`. Git LFS reads existing repository settings on the server.",
+      "tests": [
+        "internal/rules/audit_test.go#TestGitConfigWritePolicy"
+      ]
     },
     {
       "id": "GHSA-6c7c-7g2v-v7qx",
@@ -1301,9 +1310,13 @@
       "product": "mcp-server-git",
       "score": "7.8",
       "cwe": "CWE-78",
-      "status": "pending",
+      "status": "partial",
       "summary": "Lazy fetch configuration. Fixed in 2026.11.18.",
-      "source": "GHSA"
+      "source": "GHSA",
+      "assessment": "Crust blocks intercepted agent writes to `.git/config`. Git handles lazy fetches using existing settings on the server.",
+      "tests": [
+        "internal/rules/audit_test.go#TestGitConfigWritePolicy"
+      ]
     },
     {
       "id": "GHSA-8wv7-r664-7594",
@@ -1311,9 +1324,10 @@
       "product": "mcp-server-git",
       "score": "7.8",
       "cwe": "CWE-15",
-      "status": "pending",
+      "status": "none",
       "summary": "Submodule configuration during diffs. Fixed in 2026.11.18.",
-      "source": "GHSA"
+      "source": "GHSA",
+      "assessment": "Git reads submodule configuration inside the server. Protecting agent writes to the parent repository does not govern that read."
     },
     {
       "id": "GHSA-9c7f-cw7v-hw39",
@@ -1338,9 +1352,10 @@
       "product": "mcp-server-git",
       "score": "7.8",
       "cwe": "CWE-78, CWE-367",
-      "status": "pending",
-      "summary": "Configuration handling during merges. Fixed in 2026.11.18.",
-      "source": "GHSA"
+      "status": "none",
+      "summary": "Configuration includes during merges. Fixed in 2026.11.18.",
+      "source": "GHSA",
+      "assessment": "Git creates and reads the included configuration during a server-side merge, outside the tool-call checks."
     },
     {
       "id": "GHSA-c3ph-h254-3cg4",
@@ -1396,9 +1411,13 @@
       "product": "mcp-server-git",
       "score": "High",
       "cwe": "CWE-77, CWE-78",
-      "status": "pending",
-      "summary": "Merge hook handling. Fixed in 2026.11.18.",
-      "source": "GHSA"
+      "status": "partial",
+      "summary": "Git maintenance hook handling during merges. Fixed in 2026.11.18.",
+      "source": "GHSA",
+      "assessment": "Crust blocks intercepted agent writes to `.git/config`. Git runs an already configured maintenance hook during a server-side merge.",
+      "tests": [
+        "internal/rules/audit_test.go#TestGitConfigWritePolicy"
+      ]
     },
     {
       "id": "GHSA-hc55-p739-j48w",
@@ -1465,9 +1484,13 @@
       "product": "mcp-server-git",
       "score": "7.8",
       "cwe": "CWE-78, CWE-184",
-      "status": "pending",
-      "summary": "Repository configuration validation. Fixed in 2026.11.18.",
-      "source": "GHSA"
+      "status": "partial",
+      "summary": "Repository driver configuration validation. Fixed in 2026.11.18.",
+      "source": "GHSA",
+      "assessment": "Crust blocks intercepted agent writes to `.git/config`. Crust cannot enforce driver validation when the server reads existing settings.",
+      "tests": [
+        "internal/rules/audit_test.go#TestGitConfigWritePolicy"
+      ]
     },
     {
       "id": "GHSA-q66q-fx2p-7w4m",
@@ -1512,9 +1535,10 @@
       "product": "mcp-server-git",
       "score": "High",
       "cwe": "CWE-367, CWE-829",
-      "status": "pending",
-      "summary": "Git configuration handling in child processes. Fixed in 2026.12.5.",
-      "source": "GHSA"
+      "status": "none",
+      "summary": "Included filter configuration in Git child processes. Fixed in 2026.12.5.",
+      "source": "GHSA",
+      "assessment": "Git child processes load filter settings from a file created during the server-side operation. Crust sees no separate tool call for that file."
     },
     {
       "id": "GHSA-wj33-264c-j9cq",
