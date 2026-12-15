@@ -19,7 +19,7 @@ func runEvaluateHook(args []string, input io.Reader, output, diagnostics io.Writ
 		client, args = args[0], args[1:]
 	}
 	switch client {
-	case "claude", "codex", "copilot", "qwen", "gemini", "kimi", "kiro-cli", "vibe":
+	case "claude", "codex", "copilot", "qwen", "gemini", "kimi", "kiro-cli", "vibe", "agy":
 	default:
 		return 0
 	}
@@ -57,7 +57,7 @@ func runEvaluateHook(args []string, input io.Reader, output, diagnostics io.Writ
 		case "kiro-cli":
 			fmt.Fprintln(diagnostics, reason)
 			return 2
-		case "gemini", "vibe":
+		case "gemini", "vibe", "agy":
 			err = json.NewEncoder(output).Encode(map[string]string{"decision": "deny", "reason": reason})
 		default:
 			_, err = fmt.Fprintln(output, hookutil.DenyResponse(reason))
@@ -75,6 +75,10 @@ func runEvaluateHook(args []string, input io.Reader, output, diagnostics io.Writ
 
 func nativeToolCalls(data []byte, client string) []rules.ToolCall {
 	var event struct {
+		ToolCall struct {
+			Name string          `json:"name"`
+			Args json.RawMessage `json:"args"`
+		} `json:"toolCall"`
 		Name         string          `json:"tool_name"`
 		Input        json.RawMessage `json:"tool_input"`
 		CopilotName  string          `json:"toolName"`
@@ -84,7 +88,10 @@ func nativeToolCalls(data []byte, client string) []rules.ToolCall {
 		return nil
 	}
 	name, input := event.Name, event.Input
-	if client == "copilot" {
+	switch client {
+	case "agy":
+		name, input = event.ToolCall.Name, event.ToolCall.Args
+	case "copilot":
 		name, input = event.CopilotName, event.CopilotInput
 		// Older Copilot versions encode the argument object as a JSON string.
 		if len(input) > 0 && input[0] == '"' {
@@ -107,6 +114,32 @@ func nativeToolCalls(data []byte, client string) []rules.ToolCall {
 		return nil
 	}
 	switch client {
+	case "agy":
+		switch name {
+		case "edit_file":
+			// Antigravity's Target is text to replace, not a second file path.
+			var edit struct {
+				Path        string `json:"Path"`
+				Replacement string `json:"Replacement"`
+			}
+			if json.Unmarshal(input, &edit) != nil {
+				return nil
+			}
+			data, err := json.Marshal(map[string]string{"path": edit.Path, "new_string": edit.Replacement})
+			if err != nil {
+				return nil
+			}
+			input = data
+		case "call_mcp_tool":
+			var mcp struct {
+				Name string          `json:"ToolName"`
+				Args json.RawMessage `json:"Arguments"`
+			}
+			if json.Unmarshal(input, &mcp) == nil && mcp.Name != "" && len(mcp.Args) > 0 && mcp.Args[0] == '{' {
+				// Keep the native wrapper visible to policies on the server or tool name.
+				return []rules.ToolCall{{Name: name, Arguments: input}, {Name: mcp.Name, Arguments: mcp.Args}}
+			}
+		}
 	case "kimi":
 		switch name {
 		case "WriteFile":

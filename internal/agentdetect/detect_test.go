@@ -178,7 +178,7 @@ func TestKnownAgents_ClaudeCodeAppleSiliconHomebrew(t *testing.T) {
 
 func TestCLIProcessStatus(t *testing.T) {
 	for exe, name := range map[string]string{
-		"copilot": "GitHub Copilot CLI", "qwen": "Qwen Code", "kimi": "Kimi Code CLI",
+		"agy": "Antigravity CLI", "antigravity": "Antigravity CLI", "copilot": "GitHub Copilot CLI", "qwen": "Qwen Code", "kimi": "Kimi Code CLI",
 		"kiro-cli": "Kiro CLI", "vibe": "Mistral Vibe",
 		"gemini": "Gemini CLI", "codex": "Codex CLI", "opencode": "OpenCode",
 	} {
