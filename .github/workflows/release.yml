@@ -1,12 +1,16 @@
 name: Release
 
 on:
+  workflow_dispatch: # Build and verify artifacts without publishing.
   push:
     tags:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  VERSION: ${{ github.event_name == 'push' && github.ref_name || 'dev' }}
 
 jobs:
   build:
@@ -23,7 +27,7 @@ jobs:
             goos: linux
             goarch: arm64
             asset: crust-linux-arm64
-          - os: macos-13
+          - os: macos-15-intel
             goos: darwin
             goarch: amd64
             asset: crust-darwin-amd64
@@ -48,19 +52,21 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-          VERSION: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
-          BUILD_DATE: ${{ github.event.head_commit.timestamp }}
           ASSET: ${{ matrix.asset }}
         run: |
+          BUILD_DATE=$(git show -s --format=%cI HEAD)
           go build \
             -ldflags "-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT} -X main.BuildDate=${BUILD_DATE}" \
             -o "${ASSET}" \
             .
+          "./${ASSET}" version --json | jq -e --arg version "$VERSION" --arg commit "$COMMIT" \
+            '.version == $version and .commit == $commit'
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
+          if-no-files-found: error
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
 
@@ -82,9 +88,9 @@ jobs:
 
       - name: Build Libcrust.xcframework
         run: |
-          VERSION="${GITHUB_REF_NAME}"
           COMMIT="${GITHUB_SHA:0:7}"
-          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          BUILD_DATE=$(git show -s --format=%cI HEAD)
+          mkdir -p build/ios
           gomobile bind \
             -target ios \
             -tags libcrust \
@@ -95,24 +101,27 @@ jobs:
       - name: Zip xcframework
         run: |
           cd build/ios
+          plutil -lint Libcrust.xcframework/Info.plist
           zip -r Libcrust.xcframework.zip Libcrust.xcframework
 
       - name: Compute checksum
         run: |
           shasum -a 256 build/ios/Libcrust.xcframework.zip | awk '{print $1}' > build/ios/Libcrust.xcframework.zip.sha256
-          echo "XCFRAMEWORK_CHECKSUM=$(cat build/ios/Libcrust.xcframework.zip.sha256)" >> "$GITHUB_ENV"
           echo "xcframework checksum: $(cat build/ios/Libcrust.xcframework.zip.sha256)"
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
+          if-no-files-found: error
           name: Libcrust.xcframework.zip
           path: |
             build/ios/Libcrust.xcframework.zip
             build/ios/Libcrust.xcframework.zip.sha256
 
   release:
-    name: Create Release
+    name: Verify release artifacts
+    permissions:
+      contents: write
     needs: [build, ios]
     runs-on: ubuntu-latest
     steps:
@@ -121,17 +130,24 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Generate checksums
+      - name: Verify release files and generate checksums
+        working-directory: dist
         run: |
-          cd dist
-          sha256sum ./* > sha256sums.txt
-          cat sha256sums.txt
+          files=(crust-linux-{amd64,arm64} crust-darwin-{amd64,arm64} crust-windows-amd64.exe
+                 Libcrust.xcframework.zip Libcrust.xcframework.zip.sha256)
+          for file in "${files[@]}"; do
+            test -s "$file" || { echo "::error::Missing or empty $file"; exit 1; }
+          done
+          unzip -tq Libcrust.xcframework.zip
+          echo "$(cat Libcrust.xcframework.zip.sha256)  Libcrust.xcframework.zip" | sha256sum -c -
+          sha256sum "${files[@]}" > sha256sums.txt
+          sha256sum -c sha256sums.txt
 
       - name: Create GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
-          files: |
-            dist/*
-            dist/sha256sums.txt
+          files: dist/*
+          fail_on_unmatched_files: true
           generate_release_notes: false
           draft: true

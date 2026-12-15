@@ -42,8 +42,6 @@ We will not pursue legal action against security researchers who:
 - Report vulnerabilities privately before any public disclosure
 - Give us reasonable time to address the issue before disclosure
 
-## Supported Versions
+## Reporting affected versions
 
-| Version | Supported |
-|---------|-----------|
-| 1.x     | Yes       |
+Use the [latest stable release](https://github.com/BakeLens/crust/releases/latest) as the reference for security reports. Include the output of `crust version --json` for the affected build. If you use an older release or a source build, you can report the issue without upgrading first.

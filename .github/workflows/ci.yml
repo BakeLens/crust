@@ -241,6 +241,15 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Check installer version selection (Bash)
+        if: runner.os == 'Linux'
+        run: bash scripts/test-install-version.sh
+
+      - name: Check installer version selection (PowerShell)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test-install-version.ps1
+
       - name: Build (notui tag check)
         run: go build -tags notui ./...
 

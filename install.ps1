@@ -134,9 +134,18 @@ function Get-LatestVersion {
     $url = "https://api.github.com/repos/$GitHubRepo/releases/latest"
     try {
         $release = Invoke-RestMethod -Uri $url -UseBasicParsing
+        if ([string]::IsNullOrWhiteSpace($release.tag_name)) { throw "Missing release tag" }
         return $release.tag_name
     } catch {
-        return "main"
+        throw "Cannot resolve the latest release. Retry or specify -Version <tag>."
+    }
+}
+
+function Copy-CrustSource([string]$Ref, [string]$Destination) {
+    $url = "https://github.com/$GitHubRepo.git"
+    & git clone --quiet --depth 1 --branch $Ref $url $Destination
+    if ($LASTEXITCODE -ne 0) {
+        throw "Cannot clone '$Ref'. Check the tag or branch and your connection."
     }
 }
 
@@ -429,12 +438,7 @@ if ($Version -eq "latest") {
 $TmpDir = Join-Path ([IO.Path]::GetTempPath()) "crust-install-$(Get-Random)"
 try {
     Write-Step "Cloning repository"
-    $CloneUrl  = "https://github.com/$GitHubRepo.git"
-    & git clone --depth 1 --branch $Version $CloneUrl $TmpDir 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        & git clone --depth 1 $CloneUrl $TmpDir
-        if ($LASTEXITCODE -ne 0) { Write-Fail "Clone failed — check your internet connection" }
-    }
+    Copy-CrustSource $Version $TmpDir
     Write-Ok "Repository cloned"
 
     Write-Step "Building Crust"
@@ -443,7 +447,6 @@ try {
     if ($NoTUI) { $buildArgs = @("build", "-tags", "notui") + $buildArgs[1..($buildArgs.Count-1)] }
     Push-Location $TmpDir
     try {
-        try { $null = & go fix ./... 2>&1 } catch {}
         Write-Running "Building Crust"
         & go @buildArgs
         if ($LASTEXITCODE -ne 0) { Write-Fail "Build failed" }

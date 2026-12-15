@@ -78,6 +78,8 @@ All activity is logged locally to encrypted storage.
 irm https://raw.githubusercontent.com/BakeLens/crust/main/install.ps1 | iex
 ```
 
+Both installers build the latest published release from source by default. If release lookup or cloning fails, installation stops. To choose a tag or branch explicitly from a checkout, use `bash install.sh --version <ref>` or `.\install.ps1 -Version <ref>`.
+
 **Docker:**
 ```bash
 docker compose up -d        # uses the included docker-compose.yml
@@ -219,7 +221,7 @@ let urlCheck = engine.validateURL("tel:+1234567890") // blocked URL schemes
 # Then add ios/CrustKit/ as a local Swift Package in Xcode
 ```
 
-For release builds, `Libcrust.xcframework.zip` is attached to each [GitHub release](https://github.com/BakeLens/crust/releases) with a SHA-256 checksum for use as a remote SPM binary target.
+For a remote Swift Package Manager binary target, look for `Libcrust.xcframework.zip` and its SHA-256 checksum on the [release page](https://github.com/BakeLens/crust/releases). If the release has no binary assets, build the xcframework locally.
 
 Mobile and desktop rules are unified using virtual paths (`mobile://`) — the same YAML file protects both platforms. See [`internal/rules/builtin/security.yaml`](internal/rules/builtin/security.yaml) for all 30 rules.
 
@@ -360,6 +362,8 @@ Go 1.26 enables the [Green Tea garbage collector](https://go.dev/blog/go1.26) by
 ## Contributing
 
 Crust is open-source and in active development. We welcome contributions — PRs for new security rules are especially appreciated.
+
+Maintainers can run the Release workflow manually to build and verify the CLI binaries and iOS archive without publishing. Only a `v*` tag push runs the GitHub release step.
 
 - [Report a bug](https://github.com/BakeLens/crust/issues)
 - [Security vulnerabilities](SECURITY.md) — please report privately
