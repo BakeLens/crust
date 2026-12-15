@@ -11,6 +11,31 @@ import (
 	"github.com/BakeLens/crust/internal/pathutil"
 )
 
+// Use identical benign content to isolate the path rule from content checks.
+// This tests an agent's Write call, without starting Git or an MCP server.
+func TestGitConfigWritePolicy(t *testing.T) {
+	engine := newTestEngine(t)
+	write := func(path string) MatchResult {
+		t.Helper()
+		args, err := json.Marshal(map[string]string{
+			"file_path": path,
+			"content":   "[core]\n\trepositoryformatversion = 0\n",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return engine.Evaluate(ToolCall{Name: "Write", Arguments: args})
+	}
+
+	got := write("/home/user/project/.git/config")
+	if !got.Matched || got.Action != ActionBlock || got.RuleName != "protect-git-config" {
+		t.Errorf("expected protect-git-config to block the repository config write, got %+v", got)
+	}
+	if control := write("/home/user/project/config.example"); control.Matched && control.Action == ActionBlock {
+		t.Errorf("unexpected block on config.example by %s", control.RuleName)
+	}
+}
+
 // TestAudit_GitConfigBypass verifies that global git config files are blocked.
 // Issue: protect-git-config only blocked .git/config (per-repo), not global
 // ~/.gitconfig or ~/.config/git/config which can define fsmonitor/filter drivers.
