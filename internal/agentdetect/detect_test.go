@@ -199,3 +199,10 @@ func TestCLIProcessStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeHookStatus(t *testing.T) {
+	agents := detectAgents([]processInfo{{PID: 1, Name: "codex"}}, func(client string) bool { return client == "Codex CLI (hooks)" })
+	if len(agents) != 1 || agents[0].Status != "hook-configured" || !slices.Equal(agents[0].PIDs, []int{1}) {
+		t.Fatalf("unverified hook: %+v", agents)
+	}
+}

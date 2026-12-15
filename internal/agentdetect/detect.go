@@ -23,11 +23,12 @@ type AgentSignature struct {
 // DetectedAgent represents a detected AI agent with its status.
 // PIDs are a point-in-time snapshot; processes may exit before display.
 type DetectedAgent struct {
-	Name        string `json:"name"`
-	Status      string `json:"status"` // "protected", "running", "configured"
-	PIDs        []int  `json:"pids"`
-	ProcessName string `json:"process_name,omitempty"`
-	ExePath     string `json:"exe_path,omitempty"`
+	Name           string `json:"name"`
+	Status         string `json:"status"` // "protected", "running", "configured", "hook-configured"
+	HookConfigured bool   `json:"hook_configured,omitempty"`
+	PIDs           []int  `json:"pids"`
+	ProcessName    string `json:"process_name,omitempty"`
+	ExePath        string `json:"exe_path,omitempty"`
 }
 
 // KnownAgents lists all AI agents we can detect.
@@ -162,37 +163,39 @@ func detectAgents(procs []processInfo, patchedClient func(string) bool) []Detect
 			}
 		}
 
-		// Check if this agent's config is patched via the registry
 		patched := patchedClient(sig.Name)
-
-		if len(pids) > 0 && patched {
-			agents = append(agents, DetectedAgent{Name: sig.Name, Status: "protected", PIDs: pids, ProcessName: matchedName, ExePath: matchedPath})
-		} else if len(pids) > 0 {
-			agents = append(agents, DetectedAgent{Name: sig.Name, Status: "running", PIDs: pids, ProcessName: matchedName, ExePath: matchedPath})
-		} else if patched {
-			agents = append(agents, DetectedAgent{Name: sig.Name, Status: "configured", PIDs: nil})
+		agent := DetectedAgent{Name: sig.Name, PIDs: pids, ProcessName: matchedName, ExePath: matchedPath, HookConfigured: patchedClient(sig.Name + " (hooks)")}
+		switch {
+		case patched && len(pids) > 0:
+			agent.Status = "protected"
+		case patched:
+			agent.Status = "configured"
+		case agent.HookConfigured:
+			agent.Status = "hook-configured"
+		case len(pids) > 0:
+			agent.Status = "running"
+		default:
+			continue
 		}
+		agents = append(agents, agent)
 	}
 	return agents
 }
 
-// isRegistryPatched checks if the named agent was successfully patched by the daemon.
-// For Claude Code, also checks if the PreToolUse hook is installed in ~/.claude/settings.json.
+// A hook on disk may still require client approval. Keep it separate
+// from active proxy registrations in both daemon and standalone status.
 func isRegistryPatched(name string) bool {
 	if registry.Default.IsPatched(name) {
 		return true
 	}
-	// Claude Code is protected via PreToolUse hook even when MCP patching
-	// returns ErrNothingPatched (no MCP servers in config to wrap).
-	if name == "Claude Code" {
-		return isClaudeHookInstalled()
+	if client, ok := strings.CutSuffix(name, " (hooks)"); ok {
+		for _, p := range hookutil.Profiles() {
+			if p.Name == client {
+				return p.Installed()
+			}
+		}
 	}
 	return false
-}
-
-// isClaudeHookInstalled checks if ~/.claude/settings.json contains a crust PreToolUse hook.
-func isClaudeHookInstalled() bool {
-	return hookutil.IsInstalled()
 }
 
 // cleanExePath strips self-update rename suffixes (e.g. ".old.1773623400727")

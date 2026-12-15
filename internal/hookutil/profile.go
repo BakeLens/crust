@@ -1,0 +1,358 @@
+package hookutil
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/BakeLens/crust/internal/fileutil"
+	"mvdan.cc/sh/v3/shell"
+)
+
+// Profiles are resolved when the daemon starts or stops, never at import time.
+type Profile struct {
+	Name, executable, env, dir, file string
+}
+
+var (
+	Gemini  = Profile{"Gemini CLI", "gemini", "", ".gemini", "settings.json"}
+	Qwen    = Profile{"Qwen Code", "qwen", "", ".qwen", "settings.json"}
+	Claude  = Profile{"Claude Code", "claude", "CLAUDE_CONFIG_DIR", ".claude", "settings.json"}
+	Codex   = Profile{"Codex CLI", "codex", "CODEX_HOME", ".codex", "hooks.json"}
+	Copilot = Profile{"GitHub Copilot CLI", "copilot", "COPILOT_HOME", ".copilot", "hooks/crust.json"}
+)
+
+// Profiles lists clients with native command hooks.
+func Profiles() []Profile { return []Profile{Claude, Codex, Copilot, Gemini, Qwen} }
+
+func (p Profile) root() string {
+	if dir := os.Getenv(p.env); p.env != "" && dir != "" {
+		if filepath.IsAbs(dir) {
+			return dir
+		}
+		return ""
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, p.dir)
+}
+
+func (p Profile) Path() string {
+	dir := p.root()
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, p.file)
+}
+
+func (p Profile) Available() bool {
+	dir := p.root()
+	if dir == "" {
+		return false
+	}
+	if st, err := os.Stat(dir); err == nil && st.IsDir() {
+		return true
+	}
+	_, err := exec.LookPath(p.executable)
+	return err == nil
+}
+
+type object = map[string]any
+
+// Read only the hook tree we own. Preserve all other JSON fields and numbers.
+func (p Profile) read() (object, []byte, error) {
+	path := p.Path()
+	if path == "" {
+		return nil, nil, errors.New("profile path unavailable")
+	}
+	if st, err := os.Lstat(path); err == nil && !st.Mode().IsRegular() {
+		return nil, nil, errors.New("expected a regular hook settings file")
+	}
+	b, err := fileutil.ReadFileWithLock(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !json.Valid(b) {
+		return nil, nil, errors.New("invalid hook settings JSON")
+	}
+	var root object
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	if err := dec.Decode(&root); err != nil || root == nil {
+		return nil, nil, errors.New("expected a hook settings object")
+	}
+	return root, b, nil
+}
+
+func (p Profile) event() string {
+	if p == Copilot {
+		return "preToolUse"
+	}
+	if p == Gemini {
+		return "BeforeTool"
+	}
+	return "PreToolUse"
+}
+
+// Options carries only the daemon's rule selection. Credentials never become
+// command arguments. The library uses the original argument-free Claude hook.
+type Options struct {
+	ConfigPath     string
+	DisableBuiltin bool
+}
+
+func quotePath(path string) string {
+	path = filepath.ToSlash(path)
+	if runtime.GOOS == "windows" {
+		return `"` + path + `"`
+	}
+	return "'" + strings.ReplaceAll(path, "'", "'\"'\"'") + "'"
+}
+
+func (p Profile) entry(bin string, opts *Options) object {
+	args := []string{HookMarker}
+	if opts != nil {
+		args = append(args, p.executable)
+		if opts.DisableBuiltin {
+			args = append(args, "--disable-builtin")
+		}
+		if opts.ConfigPath != "" {
+			path := opts.ConfigPath
+			if p != Copilot {
+				path = quotePath(path)
+			}
+			args = append(args, "--config", path)
+		}
+	}
+	if p == Copilot {
+		return object{"type": "command", "exec": bin, "args": args, "timeoutSec": 10}
+	}
+	timeout := 10
+	if p == Gemini {
+		timeout = 10000 // Gemini uses milliseconds.
+	}
+	cmd := object{"type": "command", "command": quotePath(bin) + " " + strings.Join(args, " "), "timeout": timeout}
+	return object{"hooks": []any{cmd}}
+}
+
+// Recognize only the command form we install, including the previous
+// double-quoted Claude command. Never remove a handler by substring.
+func (p Profile) owns(h object) bool {
+	if h["type"] != "command" {
+		return false
+	}
+	var argv []string
+	if p == Copilot {
+		bin, _ := h["exec"].(string)
+		argv = []string{bin}
+		args, _ := h["args"].([]any)
+		for _, arg := range args {
+			value, ok := arg.(string)
+			if !ok {
+				return false
+			}
+			argv = append(argv, value)
+		}
+	} else {
+		cmd, _ := h["command"].(string)
+		if !strings.Contains(cmd, HookMarker) {
+			return false
+		}
+		var err error
+		argv, err = shell.Split(cmd)
+		if err != nil {
+			return false
+		}
+	}
+	if len(argv) < 2 || argv[1] != HookMarker {
+		return false
+	}
+	if len(argv) == 2 && p == Claude {
+		base := strings.ToLower(filepath.Base(argv[0]))
+		return base == "crust" || base == "crust.exe" || base == "crust-app" || base == "crust-app.exe"
+	}
+	if len(argv) < 3 || !filepath.IsAbs(argv[0]) || argv[2] != p.executable {
+		return false
+	}
+	args := argv[3:]
+	if len(args) > 0 && args[0] == "--disable-builtin" {
+		args = args[1:]
+	}
+	return len(args) == 0 || len(args) == 2 && args[0] == "--config" && filepath.IsAbs(args[1])
+}
+
+// Filter individual commands, including legacy shared groups, without
+// serializing unrelated handlers through a lossy typed representation.
+func (p Profile) withoutCrust(entries []any) ([]any, bool) {
+	var keep []any
+	removed := false
+	for _, entry := range entries {
+		group, _ := entry.(object)
+		if p == Copilot {
+			if p.owns(group) {
+				removed = true
+				continue
+			}
+		} else if handlers, ok := group["hooks"].([]any); ok {
+			var rest []any
+			for _, item := range handlers {
+				h, _ := item.(object)
+				if p.owns(h) {
+					removed = true
+					continue
+				}
+				rest = append(rest, item)
+			}
+			if len(rest) < len(handlers) {
+				if len(rest) == 0 {
+					continue
+				}
+				group["hooks"] = rest
+			}
+		}
+		keep = append(keep, entry)
+	}
+	return keep, removed
+}
+
+func (p Profile) Installed() bool {
+	root, _, err := p.read()
+	if err != nil {
+		return false
+	}
+	hooks, _ := root["hooks"].(object)
+	entries, _ := hooks[p.event()].([]any)
+	_, found := p.withoutCrust(entries)
+	return found
+}
+
+func (p Profile) Install(bin string, opts Options) error {
+	if !filepath.IsAbs(bin) || (opts.ConfigPath != "" && !filepath.IsAbs(opts.ConfigPath)) {
+		return errors.New("native hooks require absolute paths")
+	}
+	return p.update(bin, &opts)
+}
+
+func (p Profile) Uninstall() error { return p.update("", nil) }
+
+func (p Profile) update(bin string, opts *Options) error {
+	const codexDescription = "Crust native tool checks"
+	root, original, err := p.read()
+	missing := os.IsNotExist(err)
+	if missing {
+		if bin == "" {
+			return nil
+		}
+		root = object{}
+		switch p {
+		case Copilot:
+			root["version"] = 1
+		case Codex:
+			root["description"] = codexDescription
+		}
+	} else if err != nil {
+		return err
+	}
+	hooks, ok := root["hooks"].(object)
+	if !ok {
+		if _, exists := root["hooks"]; exists {
+			return errors.New("invalid hooks object")
+		}
+		hooks = object{}
+	}
+	event := p.event()
+	entries, ok := hooks[event].([]any)
+	if _, exists := hooks[event]; !ok && exists {
+		return fmt.Errorf("invalid %s hooks", event)
+	}
+	keep, found := p.withoutCrust(entries)
+	if bin != "" {
+		if p == Copilot && !missing && !found {
+			return errors.New("existing Copilot crust.json belongs to another configuration")
+		}
+		hooks[event] = append(keep, p.entry(bin, opts))
+		root["hooks"] = hooks
+	} else {
+		if !found {
+			return nil
+		}
+		if len(keep) > 0 {
+			hooks[event] = keep
+		} else {
+			delete(hooks, event)
+		}
+		if len(hooks) == 0 {
+			delete(root, "hooks")
+		}
+		if p == Codex && root["description"] == codexDescription {
+			delete(root, "description")
+			if len(root) == 0 {
+				return p.replace(original, nil)
+			}
+		}
+		if p == Copilot && len(root) == 1 && root["version"] == json.Number("1") {
+			return p.replace(original, nil)
+		}
+	}
+	out, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		return err
+	}
+	out = append(out, '\n')
+	if missing {
+		if err := os.MkdirAll(filepath.Dir(p.Path()), 0700); err != nil {
+			return err
+		}
+		created, err := fileutil.WriteFileExclusive(p.Path(), out)
+		if !created && err == nil {
+			return errors.New("hook settings created concurrently")
+		}
+		return err
+	}
+	return p.replace(original, out)
+}
+
+// Avoid truncating a shared settings file on write failure. Recheck the
+// snapshot immediately before replacing it to catch concurrent client edits.
+func (p Profile) replace(original, out []byte) error {
+	if bytes.Equal(original, out) {
+		return nil
+	}
+	path := p.Path()
+	var tmp string
+	if out != nil {
+		f, err := os.CreateTemp(filepath.Dir(path), ".crust-hook-*")
+		if err != nil {
+			return err
+		}
+		tmp = f.Name()
+		defer os.Remove(tmp)
+		_, err = f.Write(out)
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+	current, err := fileutil.ReadFileWithLock(path)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(current, original) {
+		return errors.New("hook settings changed concurrently")
+	}
+	if out == nil {
+		return os.Remove(path)
+	}
+	return os.Rename(tmp, path)
+}

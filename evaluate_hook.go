@@ -1,0 +1,148 @@
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/BakeLens/crust/internal/hookutil"
+	"github.com/BakeLens/crust/internal/rules"
+)
+
+// Keep native tool inputs local. Only a deny produces a decision, leaving
+// the client's own permission checks intact for everything else.
+func runEvaluateHook(args []string, input io.Reader, output io.Writer) {
+	client := "claude" // Legacy Claude hooks pass no arguments.
+	if len(args) > 0 {
+		client, args = args[0], args[1:]
+	}
+	switch client {
+	case "claude", "codex", "copilot", "qwen", "gemini":
+	default:
+		return
+	}
+	fs := flag.NewFlagSet("evaluate-hook", flag.ContinueOnError)
+	flags := registerCommonFlags(fs)
+	if fs.Parse(args) != nil || fs.NArg() != 0 {
+		return
+	}
+
+	const limit = 1 << 20
+	data, err := io.ReadAll(io.LimitReader(input, limit+1))
+	if err != nil || len(data) > limit {
+		return
+	}
+	calls := nativeToolCalls(data, client)
+	if len(calls) == 0 {
+		return
+	}
+	engine := loadEngine("evaluate-hook", flags, true)
+	if engine == nil {
+		return
+	}
+	defer engine.Close()
+	for _, call := range calls {
+		result := engine.Evaluate(call)
+		if !result.Matched || result.Action != rules.ActionBlock {
+			continue
+		}
+		reason := "Blocked by Crust rule '" + result.RuleName + "': " + result.Message
+		var err error
+		switch client {
+		case "copilot":
+			err = json.NewEncoder(output).Encode(map[string]string{"permissionDecision": "deny", "permissionDecisionReason": reason})
+		case "gemini":
+			err = json.NewEncoder(output).Encode(map[string]string{"decision": "deny", "reason": reason})
+		default:
+			_, err = fmt.Fprintln(output, hookutil.DenyResponse(reason))
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "crust evaluate-hook: cannot write denial:", err)
+		}
+		return
+	}
+	if client == "gemini" {
+		fmt.Fprintln(output, "{}")
+	}
+}
+
+func nativeToolCalls(data []byte, client string) []rules.ToolCall {
+	var event struct {
+		Name         string          `json:"tool_name"`
+		Input        json.RawMessage `json:"tool_input"`
+		CopilotName  string          `json:"toolName"`
+		CopilotInput json.RawMessage `json:"toolArgs"`
+	}
+	if json.Unmarshal(data, &event) != nil {
+		return nil
+	}
+	name, input := event.Name, event.Input
+	if client == "copilot" {
+		name, input = event.CopilotName, event.CopilotInput
+		// Older Copilot versions encode the argument object as a JSON string.
+		if len(input) > 0 && input[0] == '"' {
+			var raw string
+			if json.Unmarshal(input, &raw) != nil {
+				return nil
+			}
+			input = json.RawMessage(strings.TrimSpace(raw))
+		}
+		switch name {
+		case "view":
+			name = "Read"
+		case "create":
+			name = "Write"
+		case "str_replace", "str_replace_editor":
+			name = "Edit"
+		}
+	}
+	if name == "" || len(input) == 0 || input[0] != '{' || !json.Valid(input) {
+		return nil
+	}
+	if client == "gemini" || client == "qwen" {
+		switch name {
+		case "run_shell_command":
+			name = "Bash"
+		case "replace":
+			name = "Edit"
+		}
+	}
+	if client == "codex" && name == "apply_patch" {
+		var patch struct {
+			Command string `json:"command"`
+		}
+		if json.Unmarshal(input, &patch) == nil && strings.HasPrefix(strings.TrimSpace(patch.Command), "*** Begin Patch") {
+			return patchCalls(patch.Command)
+		}
+	}
+	return []rules.ToolCall{{Name: name, Arguments: input}}
+}
+
+// Codex places the entire patch in command. Evaluate the targets separately
+// so the diff body is never interpreted as a shell command.
+func patchCalls(patch string) []rules.ToolCall {
+	var calls []rules.ToolCall
+	for line := range strings.SplitSeq(patch, "\n") {
+		header, path, ok := strings.Cut(strings.TrimSpace(line), ": ")
+		if !ok || path == "" {
+			continue
+		}
+		name := "apply_patch"
+		switch header {
+		case "*** Add File", "*** Update File", "*** Move to":
+		case "*** Delete File":
+			name = "delete_file"
+		default:
+			continue
+		}
+		data, err := json.Marshal(map[string]string{"file_path": path})
+		if err != nil {
+			return nil
+		}
+		calls = append(calls, rules.ToolCall{Name: name, Arguments: data})
+	}
+	return calls
+}

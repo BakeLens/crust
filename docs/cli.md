@@ -35,6 +35,24 @@ crust completion [--install]                # Install shell completion (bash/zsh
 crust uninstall                             # Complete removal
 ```
 
+## Native CLI hooks
+
+Run `crust start`, then open or restart the CLI. Crust detects clients by their profile directory or executable on `PATH`. No MCP server, API key change or endpoint override is required for native hooks.
+
+| Client | Event | Default user file |
+|--------|-------|-------------------|
+| [Claude Code](https://code.claude.com/docs/en/hooks) | `PreToolUse` | `~/.claude/settings.json` |
+| [Codex CLI](https://developers.openai.com/codex/hooks/) | `PreToolUse` | `~/.codex/hooks.json` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-configuration) | `preToolUse` | `~/.copilot/hooks/crust.json` |
+| [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `BeforeTool` | `~/.gemini/settings.json` |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) | `PreToolUse` | `~/.qwen/settings.json` |
+
+Crust respects `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `COPILOT_HOME`. Use the same absolute paths for start and stop. In Codex, open `/hooks` and review the new or changed hook before it can run. Crust leaves trust decisions and disabled hooks under your control. `crust status --agents` reports `hook-configured` for a hook alone. This confirms configuration only. A client may still require approval or a restart.
+
+Each invocation runs `crust evaluate-hook` locally with the selected configuration and rules. A block returns a denial in the client’s format. Other calls follow the client’s normal permissions. Only events supplied by the CLI are inspected. Invalid input or events larger than 1 MiB yield no decision. Codex patch checks cover file targets, including move destinations. Use the [MCP gateway](mcp.md) for external server responses and the HTTP proxy for model traffic.
+
+Run `crust stop` to remove Crust’s hooks, then restart clients that cache their settings.
+
 ## Start Flags
 
 | Flag | Description |

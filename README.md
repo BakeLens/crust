@@ -52,10 +52,11 @@ Crust is a transparent, local gateway between your AI agents and LLM providers. 
   <img src="docs/crust.png" alt="Crust architecture" width="90%" />
 </p>
 
-Crust has five entry points — use one or combine them:
+You can combine these entry points.
 
 | Entry Point | Command | What It Does |
 |-------------|---------|--------------|
+| **[Native CLI hooks](docs/cli.md#native-cli-hooks)** | `crust start` | Checks supported tool calls locally before execution. Keeps the CLI’s own authentication and approval flow. |
 | **HTTP Proxy** | `crust start` | Sits between your agent and the LLM API. Scans tool calls in both the request (conversation history) and response (new actions) before they execute. |
 | **MCP Stdio Gateway** | `crust wrap` | Wraps any stdio [MCP](https://modelcontextprotocol.io) server, intercepting `tools/call` and `resources/read` in both directions — including DLP scanning of server responses for leaked secrets. |
 | **MCP HTTP Gateway** | `crust wrap` | Reverse proxy for [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports#streamable-http) MCP servers — same rule engine, no stdio required. |
@@ -64,7 +65,7 @@ Crust has five entry points — use one or combine them:
 
 The [evaluation pipeline](docs/how-it-works.md) handles input sanitization, Unicode normalization, obfuscation detection, secret scanning, path resolution and rule matching. The host application configures self-protection and plugin callbacks.
 
-All activity is logged locally to encrypted storage.
+Gateway activity is logged locally to encrypted storage. Native hooks evaluate each event locally without sending it to the gateway.
 
 ## Quick Start
 
@@ -97,6 +98,10 @@ crust start
 Auto mode is the default — it detects your LLM provider from the model name with zero configuration. Your agent's existing auth is passed through.
 
 ## Agent Setup
+
+### Native CLI hooks
+
+Run `crust start` before opening Claude Code, Codex CLI, GitHub Copilot CLI, Gemini CLI or Qwen Code. Crust adds [native tool hooks](docs/cli.md#native-cli-hooks) to detected profiles. Keep your existing model endpoint and login. In Codex, review the new hook with `/hooks`. Run `crust stop` to remove the hooks.
 
 ### HTTP Proxy
 

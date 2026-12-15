@@ -193,6 +193,7 @@ func TestCLIConfigPaths(t *testing.T) {
 		client         ClientType
 		dir, file, env string
 	}{
+		{ClientCodexCLI, ".codex", "config.toml", "CODEX_HOME"},
 		{ClientCopilotCLI, ".copilot", "mcp-config.json", "COPILOT_HOME"},
 		{ClientQwenCode, ".qwen", "settings.json", ""},
 		{ClientKimiCLI, ".kimi", "mcp.json", "KIMI_SHARE_DIR"},

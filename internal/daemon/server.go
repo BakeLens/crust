@@ -102,8 +102,8 @@ func RunServer(scfg ServerConfig) error {
 
 	// Patch known agent configs to point at the proxy (restored on shutdown).
 	// Uses the shared protect lifecycle so both daemon and GUI use the same
-	// patching/restore logic. Hooks and eval server are disabled — daemon
-	// uses its own HTTP proxy + Unix socket API instead.
+	// patching/restore logic. CLI hooks evaluate locally in a separate
+	// process and do not require a TCP evaluation server.
 	protectInst, err := protect.Start(protect.Config{
 		ProxyPort: cfg.Server.Port,
 		StartProxy: func(port int) (string, error) {

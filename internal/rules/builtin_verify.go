@@ -13,7 +13,7 @@ import (
 
 const (
 	file          = "builtin/security.yaml"
-	expectedHash  = "87ba41f95f94b80324bb25b8956a0d488e4c0bd860a91eff07196007673da2ba5abdde3200c55ae61a5496e9b9388a6091b2a592c4acaea686886eaa0425dd07"
+	expectedHash  = "f769d220868f77e6bfaa7f533f10c1fe1fb09c38f07fdbf083ff4d88b55c06aa6bbdfaeae91c5c48348b70fe4dbecd96e96d99655d30a482a1945543cb4620df"
 	expectedCount = 41
 )
 
