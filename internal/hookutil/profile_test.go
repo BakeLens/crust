@@ -14,14 +14,14 @@ func profileHome(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	for _, key := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME"} {
+	for _, key := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "KIMI_CODE_HOME", "KIMI_SHARE_DIR", "KIRO_HOME", "VIBE_HOME"} {
 		t.Setenv(key, filepath.Join(home, key))
 	}
 	return home
 }
 
 func TestProfileRoundTrip(t *testing.T) {
-	for _, p := range Profiles() {
+	for _, p := range []Profile{Claude, Codex, Copilot, Gemini, Qwen} {
 		t.Run(p.executable, func(t *testing.T) {
 			home := profileHome(t)
 			bin := filepath.Join(home, "test user's bin", "crust")

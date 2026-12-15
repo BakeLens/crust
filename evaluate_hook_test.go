@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +27,10 @@ func TestNativeHookDecisions(t *testing.T) {
 	for _, tc := range []struct{ client, input string }{
 		{"", write},
 		{"claude", write},
+		{"kimi", `{"tool_name":"WriteFile","tool_input":{"path":"project/.git/config"}}`},
+		{"kimi", `{"tool_name":"StrReplaceFile","tool_input":{"path":"project/.git/config"}}`},
+		{"vibe", `{"tool_name":"file_system.write_file","tool_input":{"path":"project/.git/config"}}`},
+		{"vibe", `{"tool_name":"file_system.edit","tool_input":{"file_path":"project/.git/config"}}`},
 		{"codex", `{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: notes.md\n+ok\n*** Update File: tmp\n*** Move to: project/.git/config\n*** End Patch"}}`},
 		{"copilot", `{"toolName":"create","toolArgs":{"path":"project/.git/config"}}`},
 		{"copilot", `{"toolName":"str_replace","toolArgs":"{\"path\":\"project/.git/config\"}"}`},
@@ -38,7 +43,9 @@ func TestNativeHookDecisions(t *testing.T) {
 				args = []string{tc.client}
 			}
 			var out bytes.Buffer
-			runEvaluateHook(args, strings.NewReader(tc.input), &out)
+			if code := runEvaluateHook(args, strings.NewReader(tc.input), &out, io.Discard); code != 0 {
+				t.Fatalf("unexpected exit %d", code)
+			}
 			var msg struct {
 				Nested *struct {
 					Event    string `json:"hookEventName"`
@@ -55,7 +62,7 @@ func TestNativeHookDecisions(t *testing.T) {
 				if msg.Copilot != "deny" || msg.Nested != nil {
 					t.Error(out.String())
 				}
-			case "gemini":
+			case "gemini", "vibe":
 				if msg.Gemini != "deny" || msg.Nested != nil {
 					t.Error(out.String())
 				}
@@ -65,7 +72,7 @@ func TestNativeHookDecisions(t *testing.T) {
 				}
 			}
 			out.Reset()
-			runEvaluateHook(args, strings.NewReader(strings.ReplaceAll(tc.input, ".git/config", "config.example")), &out)
+			runEvaluateHook(args, strings.NewReader(strings.ReplaceAll(tc.input, ".git/config", "config.example")), &out, io.Discard)
 			want := ""
 			if tc.client == "gemini" {
 				want = "{}"
@@ -80,7 +87,7 @@ func TestNativeHookDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	runEvaluateHook([]string{"claude", "--config", disabled}, strings.NewReader(write), &out)
+	runEvaluateHook([]string{"claude", "--config", disabled}, strings.NewReader(write), &out, io.Discard)
 	if out.Len() != 0 {
 		t.Errorf("disabled rules returned %s", out.String())
 	}
@@ -89,7 +96,7 @@ func TestNativeHookDecisions(t *testing.T) {
 func TestNativeHookInput(t *testing.T) {
 	for _, input := range []string{"{", "{}", `{"tool_name":"Bash","tool_input":null}`, strings.Repeat("x", 1<<20+1)} {
 		var out bytes.Buffer
-		runEvaluateHook(nil, strings.NewReader(input), &out)
+		runEvaluateHook(nil, strings.NewReader(input), &out, io.Discard)
 		if out.Len() != 0 {
 			t.Fatal("unexpected output for invalid input")
 		}
@@ -97,5 +104,22 @@ func TestNativeHookInput(t *testing.T) {
 	calls := patchCalls("*** Begin Patch\n*** Add File: one\n+*** Delete File: text\n*** Update File: two\n*** Move to: three\n*** Delete File: four\n*** End Patch")
 	if len(calls) != 4 || calls[3].Name != "delete_file" {
 		t.Fatalf("targets: %+v", calls)
+	}
+}
+
+func TestKiroHookExit(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	for _, tc := range []struct {
+		path string
+		code int
+	}{{"project/.git/config", 2}, {"project/config.example", 0}} {
+		var out, diagnostics bytes.Buffer
+		input := `{"tool_name":"write_file","tool_input":{"path":"` + tc.path + `"}}`
+		code := runEvaluateHook([]string{"kiro-cli"}, strings.NewReader(input), &out, &diagnostics)
+		if code != tc.code || out.Len() != 0 || (code == 2) != strings.Contains(diagnostics.String(), "protect-git-config") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), diagnostics.String())
+		}
 	}
 }

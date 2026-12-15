@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/BakeLens/crust/internal/hookutil"
@@ -14,34 +13,34 @@ import (
 
 // Keep native tool inputs local. Only a deny produces a decision, leaving
 // the client's own permission checks intact for everything else.
-func runEvaluateHook(args []string, input io.Reader, output io.Writer) {
+func runEvaluateHook(args []string, input io.Reader, output, diagnostics io.Writer) int {
 	client := "claude" // Legacy Claude hooks pass no arguments.
 	if len(args) > 0 {
 		client, args = args[0], args[1:]
 	}
 	switch client {
-	case "claude", "codex", "copilot", "qwen", "gemini":
+	case "claude", "codex", "copilot", "qwen", "gemini", "kimi", "kiro-cli", "vibe":
 	default:
-		return
+		return 0
 	}
 	fs := flag.NewFlagSet("evaluate-hook", flag.ContinueOnError)
 	flags := registerCommonFlags(fs)
 	if fs.Parse(args) != nil || fs.NArg() != 0 {
-		return
+		return 0
 	}
 
 	const limit = 1 << 20
 	data, err := io.ReadAll(io.LimitReader(input, limit+1))
 	if err != nil || len(data) > limit {
-		return
+		return 0
 	}
 	calls := nativeToolCalls(data, client)
 	if len(calls) == 0 {
-		return
+		return 0
 	}
 	cfg := flags.loadRules()
 	if !cfg.Enabled {
-		return
+		return 0
 	}
 	engine := flags.newEngine("evaluate-hook", cfg, true)
 	defer engine.Close()
@@ -55,19 +54,23 @@ func runEvaluateHook(args []string, input io.Reader, output io.Writer) {
 		switch client {
 		case "copilot":
 			err = json.NewEncoder(output).Encode(map[string]string{"permissionDecision": "deny", "permissionDecisionReason": reason})
-		case "gemini":
+		case "kiro-cli":
+			fmt.Fprintln(diagnostics, reason)
+			return 2
+		case "gemini", "vibe":
 			err = json.NewEncoder(output).Encode(map[string]string{"decision": "deny", "reason": reason})
 		default:
 			_, err = fmt.Fprintln(output, hookutil.DenyResponse(reason))
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "crust evaluate-hook: cannot write denial:", err)
+			fmt.Fprintln(diagnostics, "crust evaluate-hook: cannot write denial:", err)
 		}
-		return
+		return 0
 	}
 	if client == "gemini" {
 		fmt.Fprintln(output, "{}")
 	}
+	return 0
 }
 
 func nativeToolCalls(data []byte, client string) []rules.ToolCall {
@@ -103,7 +106,31 @@ func nativeToolCalls(data []byte, client string) []rules.ToolCall {
 	if name == "" || len(input) == 0 || input[0] != '{' || !json.Valid(input) {
 		return nil
 	}
-	if client == "gemini" || client == "qwen" {
+	switch client {
+	case "kimi":
+		switch name {
+		case "WriteFile":
+			name = "Write"
+		case "StrReplaceFile":
+			name = "Edit"
+		case "ReadFile", "ReadMediaFile":
+			name = "Read"
+		}
+	case "vibe":
+		name = strings.TrimPrefix(name, "file_system.")
+		if name == "search_replace" {
+			name = "Edit"
+		}
+	case "kiro-cli":
+		switch name {
+		case "fs_write":
+			name = "Write"
+		case "fs_read":
+			name = "Read"
+		case "execute_bash", "execute_pwsh":
+			name = "Bash"
+		}
+	case "gemini", "qwen":
 		switch name {
 		case "run_shell_command":
 			name = "Bash"

@@ -69,8 +69,7 @@ func main() {
 	}
 
 	if len(os.Args) > 1 && os.Args[1] == "evaluate-hook" {
-		runEvaluateHook(os.Args[2:], os.Stdin, os.Stdout)
-		return
+		os.Exit(runEvaluateHook(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}
 	if len(os.Args) < 2 || os.Args[1] != "start" {
 		registry.Default.RegisterCLIHooks("", false)
@@ -320,7 +319,7 @@ func runStart(args []string) {
 			Fn: func() error {
 				var err error
 				// Pass only the profile selectors understood by our CLI integrations.
-				keys := append(slices.Clone(cfg.ProviderEnvKeys), "CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "KIMI_SHARE_DIR", "KIRO_HOME", "VIBE_HOME")
+				keys := append(slices.Clone(cfg.ProviderEnvKeys), "CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "KIMI_SHARE_DIR", "KIMI_CODE_HOME", "KIRO_HOME", "VIBE_HOME")
 				pid, err = daemon.Daemonize(daemonArgs, keys)
 				if err != nil {
 					return fmt.Errorf("failed to start daemon: %w", err)

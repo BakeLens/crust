@@ -101,7 +101,7 @@ Auto mode is the default — it detects your LLM provider from the model name wi
 
 ### Native CLI hooks
 
-Run `crust start` before opening Claude Code, Codex CLI, GitHub Copilot CLI, Gemini CLI or Qwen Code. Crust adds [native tool hooks](docs/cli.md#native-cli-hooks) to detected profiles. Keep your existing model endpoint and login. In Codex, review the new hook with `/hooks`. Run `crust stop` to remove the hooks.
+Run `crust start` before opening Claude Code, Codex CLI, GitHub Copilot CLI, Gemini CLI, Qwen Code, Kimi Code, Kiro CLI v3 or Mistral Vibe. Crust adds [native tool hooks](docs/cli.md#native-cli-hooks) to detected profiles. Keep your existing model endpoint and login. In Codex, review the new hook with `/hooks`. Run `crust stop` to remove the hooks.
 
 ### HTTP Proxy
 
