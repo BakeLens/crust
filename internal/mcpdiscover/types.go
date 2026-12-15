@@ -14,6 +14,11 @@ const (
 	ClientGeminiCLI     ClientType = "Gemini CLI"
 	ClientOpenCode      ClientType = "OpenCode"
 	ClientCodexCLI      ClientType = "Codex CLI"
+	ClientCopilotCLI    ClientType = "GitHub Copilot CLI"
+	ClientQwenCode      ClientType = "Qwen Code"
+	ClientKimiCLI       ClientType = "Kimi Code CLI"
+	ClientKiroCLI       ClientType = "Kiro CLI"
+	ClientVibe          ClientType = "Mistral Vibe"
 )
 
 // ConfigFormat specifies the serialization format of an MCP client config file.
