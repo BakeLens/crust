@@ -8,10 +8,11 @@ import (
 	"testing"
 
 	"github.com/BakeLens/crust/internal/daemon/registry"
+	"github.com/BakeLens/crust/internal/mcpdiscover"
 )
 
 // TestDefaultRegistryPopulated verifies that the init() in builtin.go registered
-// at least OpenClaw (HTTP agent) and the 5 known MCP clients.
+// OpenClaw (HTTP agent) and every built-in MCP client.
 func TestDefaultRegistryPopulated(t *testing.T) {
 	targets := registry.Default.Targets()
 	if len(targets) == 0 {
@@ -23,13 +24,9 @@ func TestDefaultRegistryPopulated(t *testing.T) {
 		names[tgt.Name()] = true
 	}
 
-	required := []string{
-		"OpenClaw",
-		"Claude Desktop",
-		"Cursor",
-		"Windsurf",
-		"Claude Code",
-		"Neovim (mcphub)",
+	required := []string{"OpenClaw"}
+	for _, client := range mcpdiscover.BuiltinClients() {
+		required = append(required, client.ClientName())
 	}
 	for _, name := range required {
 		if !names[name] {

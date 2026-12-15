@@ -10,9 +10,34 @@ import (
 	"github.com/pelletier/go-toml/v2/unstable"
 )
 
+// Vibe stores the name inside each [[mcp_servers]] table. Index every
+// table before filtering servers so edits still refer to the original order.
+func (cfg *configFile) indexVibeServers(raw any) error {
+	tables, ok := raw.([]any)
+	if !ok {
+		return errors.New("expected an array of mcp_servers tables")
+	}
+	cfg.definitions = make(map[string]any, len(tables))
+	for i, item := range tables {
+		def, _ := item.(map[string]any)
+		name, _ := def["name"].(string)
+		if name == "" {
+			return fmt.Errorf("missing mcp_servers name at index %d", i)
+		}
+		if _, exists := cfg.definitions[name]; exists {
+			return fmt.Errorf("duplicate mcp_servers name %q", name)
+		}
+		cfg.definitions[name] = def
+		cfg.tableNames = append(cfg.tableNames, name)
+	}
+	return nil
+}
+
 // Patch only explicit server tables. Keep original strings, comments, array
 // formatting and unrelated settings byte-for-byte, including CRLF endings.
-func patchTOML(data []byte, serversKey string, servers map[string]MCPServer, crustBin string) ([]byte, int, error) {
+func (cfg *configFile) patchTOML(serversKey, crustBin string) ([]byte, int, error) {
+	data := cfg.data
+	names := cfg.tableNames
 	newline := "\n"
 	if bytes.Contains(data, []byte("\r\n")) {
 		newline = "\r\n"
@@ -37,8 +62,12 @@ func patchTOML(data []byte, serversKey string, servers map[string]MCPServer, cru
 		}
 		if n.Kind != unstable.KeyValue {
 			srv = MCPServer{}
-			if n.Kind == unstable.Table && len(keys) == 2 && keys[0] == serversKey {
-				srv = servers[keys[1]]
+			switch {
+			case n.Kind == unstable.Table && len(keys) == 2 && keys[0] == serversKey && len(cfg.tableNames) == 0:
+				srv = cfg.servers[keys[1]]
+			case n.Kind == unstable.ArrayTable && len(keys) == 1 && keys[0] == serversKey && len(names) > 0:
+				srv = cfg.servers[names[0]]
+				names = names[1:]
 			}
 			continue
 		}

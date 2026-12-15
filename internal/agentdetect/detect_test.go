@@ -175,3 +175,27 @@ func TestKnownAgents_ClaudeCodeAppleSiliconHomebrew(t *testing.T) {
 	}
 	t.Fatal("Claude Code not found in KnownAgents")
 }
+
+func TestCLIProcessStatus(t *testing.T) {
+	for exe, name := range map[string]string{
+		"copilot": "GitHub Copilot CLI", "qwen": "Qwen Code", "kimi": "Kimi Code CLI",
+		"kiro-cli": "Kiro CLI", "vibe": "Mistral Vibe",
+		"gemini": "Gemini CLI", "codex": "Codex CLI", "opencode": "OpenCode",
+	} {
+		t.Run(exe, func(t *testing.T) {
+			procs := []processInfo{{PID: 1, Name: exe}, {PID: 2, Name: exe + "-other"}}
+			for _, status := range []string{"running", "protected", "configured"} {
+				if status == "configured" {
+					procs = nil
+				}
+				agents := detectAgents(procs, func(client string) bool { return client == name && status != "running" })
+				if len(agents) != 1 || agents[0].Name != name || agents[0].Status != status {
+					t.Fatalf("want %s %s, got %+v", name, status, agents)
+				}
+				if status != "configured" && !slices.Equal(agents[0].PIDs, []int{1}) {
+					t.Errorf("wrong PIDs: %v", agents[0].PIDs)
+				}
+			}
+		})
+	}
+}

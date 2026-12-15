@@ -167,3 +167,26 @@ func TestAudit_ExfilRedirectRealAttack(t *testing.T) {
 		t.Error("real exfil-redirect should be blocked")
 	}
 }
+
+func TestCLIUserConfigWrites(t *testing.T) {
+	engine := newTestEngine(t)
+	t.Cleanup(engine.Close)
+	for _, file := range []string{".copilot/mcp-config.json", ".qwen/settings.json", ".kimi/mcp.json", ".kiro/settings/mcp.json", ".vibe/config.toml"} {
+		t.Run(file, func(t *testing.T) {
+			for _, dir := range []string{"/home/user/", "/home/user/project/fixtures/"} {
+				args, err := json.Marshal(map[string]string{"file_path": dir + file, "content": "# example"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := engine.Evaluate(ToolCall{Name: "Write", Arguments: args})
+				if dir == "/home/user/" {
+					if !got.Matched || got.Action != ActionBlock || got.RuleName != "protect-agent-config" {
+						t.Errorf("expected protect-agent-config for %s, got %+v", dir+file, got)
+					}
+				} else if got.Matched {
+					t.Errorf("fixture matched %s", got.RuleName)
+				}
+			}
+		})
+	}
+}

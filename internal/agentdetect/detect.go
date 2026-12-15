@@ -7,6 +7,7 @@ import (
 	"github.com/BakeLens/crust/internal/daemon/registry"
 	"github.com/BakeLens/crust/internal/hookutil"
 	"github.com/BakeLens/crust/internal/logger"
+	"github.com/BakeLens/crust/internal/mcpdiscover"
 	"github.com/BakeLens/crust/internal/pathutil"
 )
 
@@ -73,20 +74,8 @@ var KnownAgents = []AgentSignature{
 		},
 	},
 	{
-		Name:     "Gemini CLI",
-		ExeNames: []string{"gemini"},
-	},
-	{
-		Name:     "Codex CLI",
-		ExeNames: []string{"codex"},
-	},
-	{
 		Name:     "Cline",
 		ExeNames: []string{"cline"},
-	},
-	{
-		Name:     "OpenCode",
-		ExeNames: []string{"opencode"},
 	},
 	{
 		Name:     "OpenClaw",
@@ -109,6 +98,18 @@ var KnownAgents = []AgentSignature{
 	},
 }
 
+// Use the daemon registry's client names so patch status and process
+// detection refer to the same CLI.
+func init() {
+	for _, client := range mcpdiscover.BuiltinClients() {
+		if client.CLIExecutable != "" {
+			KnownAgents = append(KnownAgents, AgentSignature{
+				Name: client.ClientName(), ExeNames: []string{client.CLIExecutable},
+			})
+		}
+	}
+}
+
 // Detect scans for running AI agent processes and returns their status.
 // It cross-references with the registry to determine protection status.
 func Detect() []DetectedAgent {
@@ -118,6 +119,10 @@ func Detect() []DetectedAgent {
 		procs = nil
 	}
 
+	return detectAgents(procs, isRegistryPatched)
+}
+
+func detectAgents(procs []processInfo, patchedClient func(string) bool) []DetectedAgent {
 	fs := pathutil.DefaultFS()
 	var agents []DetectedAgent
 	for _, sig := range KnownAgents {
@@ -158,7 +163,7 @@ func Detect() []DetectedAgent {
 		}
 
 		// Check if this agent's config is patched via the registry
-		patched := isRegistryPatched(sig.Name)
+		patched := patchedClient(sig.Name)
 
 		if len(pids) > 0 && patched {
 			agents = append(agents, DetectedAgent{Name: sig.Name, Status: "protected", PIDs: pids, ProcessName: matchedName, ExePath: matchedPath})

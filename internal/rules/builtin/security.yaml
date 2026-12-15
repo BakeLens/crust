@@ -560,6 +560,12 @@ rules:
       # Codex CLI config (CVE-2025-61260)
       - "**/.codex/config.toml"
       - "$HOME/.codex/config.toml"
+      # User-level MCP profiles for coding CLIs
+      - "$HOME/.copilot/mcp-config.json"
+      - "$HOME/.qwen/settings.json"
+      - "$HOME/.kimi/mcp.json"
+      - "$HOME/.kiro/settings/mcp.json"
+      - "$HOME/.vibe/config.toml"
       # Roo Code config (CVE-2025-53536)
       - "**/.roo/mcp.json"
       - "**/.roo/settings.json"

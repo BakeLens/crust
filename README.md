@@ -147,7 +147,7 @@ For [MCP](https://modelcontextprotocol.io) servers, Crust intercepts `tools/call
 crust wrap -- npx -y @modelcontextprotocol/server-filesystem /path/to/dir
 ```
 
-`crust doctor` also discovers MCP servers configured in Gemini CLI, OpenCode, and Codex CLI. See the [MCP setup guide](docs/mcp.md) for details and examples.
+Crust discovers local MCP servers in Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, Kimi Code CLI, Kiro CLI, Mistral Vibe, OpenCode and Qwen Code. Run `crust mcp discover` to preview them. See the [MCP setup guide](docs/mcp.md#auto-discover-and-patch) for configuration paths and wrapping behavior.
 
 ### ACP Integration
 

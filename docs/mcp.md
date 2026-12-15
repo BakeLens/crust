@@ -136,16 +136,17 @@ Add Crust as a wrapper in your Claude Desktop MCP config (`~/Library/Application
 
 ### Auto-discover and Patch
 
-`crust doctor` scans known IDE/client config files (in addition to provider diagnostics) and can automatically patch them to route stdio MCP servers through `crust wrap`.
+Run `crust mcp discover` to preview the [supported user configurations](#mcp-configuration-paths) without changing them. The daemon wraps local stdio servers on `crust start` and restores the original files on `crust stop`. Restart the client to load the updated commands.
+
+For manual setup outside the daemon lifecycle, use these commands.
 
 ```bash
-# Run diagnostics + scan for MCP servers
-crust doctor
+crust mcp discover           # Show local and remote servers
+crust mcp discover --patch   # Route local stdio servers through crust wrap
+crust mcp discover --restore # Restore the original configuration files
 ```
 
-Supported clients: Claude Desktop, Cursor, Windsurf, Claude Code, Neovim (mcphub), Gemini CLI, OpenCode, and Codex CLI.
-
-When the Crust daemon starts (`crust start`), it automatically patches these configs and restores them on `crust stop`. The `doctor` command is useful for manual control outside the daemon lifecycle.
+`crust doctor` also scans these profiles during diagnostics. Wrapping a server covers MCP traffic through that server. A client's built-in tools and model requests are separate.
 
 **Crash resilience:** `crust wrap` runs independently of the daemon — it spawns the child process directly and inspects stdio in-process. If the Crust daemon crashes, wrapped MCP servers continue working with security rules still enforced.
 
@@ -203,11 +204,9 @@ crust wrap [flags] -- <mcp-server-command> [args...]
 
 Logs go to stderr so they don't interfere with the JSON-RPC stdio stream.
 
-### `doctor` (includes MCP config scan)
+### MCP configuration paths
 
-`crust doctor` now includes the MCP config discovery previously provided by `mcp discover`. It scans known IDE/client config files automatically.
-
-Scans the following config files:
+Crust scans these user-level files by default.
 
 | Client | Config Path (macOS) |
 |--------|-------------------|
@@ -219,7 +218,16 @@ Scans the following config files:
 | Gemini CLI | `~/.gemini/settings.json` |
 | OpenCode | `~/.config/opencode/opencode.json` |
 | Codex CLI | `~/.codex/config.toml` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) | `~/.copilot/mcp-config.json` |
+| [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/developers/tools/mcp-server/) | `~/.qwen/settings.json` |
+| [Kimi Code CLI](https://moonshotai.github.io/kimi-cli/en/customization/mcp.html) | `~/.kimi/mcp.json` |
+| [Kiro CLI](https://kiro.dev/docs/mcp/configuration/) | `~/.kiro/settings/mcp.json` |
+| [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli/mcp-servers) | `~/.vibe/config.toml` |
 
-Crust wraps local commands in OpenCode JSON arrays and explicit Codex `[mcp_servers.<name>]` tables. It leaves remote URLs unchanged. OpenCode JSONC and project-specific config files are outside this scan.
+Crust honors absolute profile directories set through `COPILOT_HOME`, `KIMI_SHARE_DIR`, `KIRO_HOME` and `VIBE_HOME` in its own environment. It skips relative overrides. Use the same environment when restoring files. Kiro CLI and Kiro IDE share their user-level MCP configuration.
+
+Crust wraps local JSON commands, OpenCode command arrays, explicit Codex `[mcp_servers.<name>]` tables and Vibe `[[mcp_servers]]` tables with `transport = "stdio"`. It skips disabled servers and leaves remote URLs unchanged. Project files, JSONC and inline TOML server arrays are outside automatic wrapping.
+
+The `protect-agent-config` rule guards the default user configuration files for Copilot CLI, Qwen Code, Kimi Code CLI, Kiro CLI and Vibe against agent writes and deletions. Custom profile paths need their own rules.
 
 The HTTP gateway forwards the [MCP 2026-07-28 routing headers](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) supplied by clients (`MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name`, and `Mcp-Param-*`). It retains legacy session and event IDs for older clients.

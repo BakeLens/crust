@@ -69,7 +69,7 @@ func patchConfigFile(path string, client ClientDef, crustBin string) (int, error
 	var newData []byte
 	var patched int
 	if client.Format == FormatTOML {
-		newData, patched, err = patchTOML(cfg.data, client.ServersKey, cfg.servers, crustBin)
+		newData, patched, err = cfg.patchTOML(client.ServersKey, crustBin)
 	} else {
 		newData, patched, err = cfg.patchJSON(crustBin)
 	}

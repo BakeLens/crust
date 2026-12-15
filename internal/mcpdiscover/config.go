@@ -16,6 +16,7 @@ type configFile struct {
 	root        map[string]any
 	definitions map[string]any
 	servers     map[string]MCPServer
+	tableNames  []string // Vibe array order, including remote and skipped entries
 }
 
 func (c ClientDef) readConfig(path string) (*configFile, error) {
@@ -38,10 +39,16 @@ func (c ClientDef) readConfig(path string) (*configFile, error) {
 		return nil, err
 	}
 	raw := cfg.root[c.ServersKey]
-	var ok bool
-	cfg.definitions, ok = raw.(map[string]any)
-	if !ok && raw != nil {
-		return nil, fmt.Errorf("%s must be an object", c.ServersKey)
+	if raw != nil && c.Client == ClientVibe {
+		if err := cfg.indexVibeServers(raw); err != nil {
+			return nil, err
+		}
+	} else if raw != nil {
+		var ok bool
+		cfg.definitions, ok = raw.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("%s must be an object", c.ServersKey)
+		}
 	}
 	cfg.servers = make(map[string]MCPServer, len(cfg.definitions))
 	for name, item := range cfg.definitions {
@@ -73,6 +80,21 @@ func (cfg *configFile) patchJSON(bin string) ([]byte, int, error) {
 
 func (c ClientDef) server(def map[string]any) (MCPServer, bool) {
 	var srv MCPServer
+	if def["disabled"] == true || def["enabled"] == false {
+		return srv, false
+	}
+	// A remote entry must never be rewritten as a local command.
+	for _, key := range c.URLKeys {
+		if url, ok := def[key].(string); ok && url != "" {
+			return MCPServer{URL: url, Transport: TransportHTTP}, true
+		}
+	}
+	if c.Client == ClientVibe && def["transport"] != "stdio" {
+		return srv, false
+	}
+	if c.Client == ClientCopilotCLI && def["type"] != nil && def["type"] != "local" && def["type"] != "stdio" {
+		return srv, false
+	}
 	switch cmd := def["command"].(type) {
 	case string:
 		srv.Command = cmd
@@ -90,11 +112,6 @@ func (c ClientDef) server(def map[string]any) (MCPServer, bool) {
 		}
 		srv.Command, srv.Args = parts[0], parts[1:]
 	default:
-		for _, key := range c.URLKeys {
-			if url, ok := def[key].(string); ok && url != "" {
-				return MCPServer{URL: url, Transport: TransportHTTP}, true
-			}
-		}
 		return srv, false
 	}
 	srv.Transport = TransportStdio
