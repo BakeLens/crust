@@ -21,6 +21,9 @@ type Profile struct {
 }
 
 var (
+	Kimi    = Profile{"Kimi Code CLI", "kimi", "KIMI_CODE_HOME", ".kimi-code", "config.toml"}
+	Kiro    = Profile{"Kiro CLI", "kiro-cli", "KIRO_HOME", ".kiro", "hooks/crust.json"}
+	Vibe    = Profile{"Mistral Vibe", "vibe", "VIBE_HOME", ".vibe", "hooks.toml"}
 	Gemini  = Profile{"Gemini CLI", "gemini", "", ".gemini", "settings.json"}
 	Qwen    = Profile{"Qwen Code", "qwen", "", ".qwen", "settings.json"}
 	Claude  = Profile{"Claude Code", "claude", "CLAUDE_CONFIG_DIR", ".claude", "settings.json"}
@@ -29,9 +32,12 @@ var (
 )
 
 // Profiles lists clients with native command hooks.
-func Profiles() []Profile { return []Profile{Claude, Codex, Copilot, Gemini, Qwen} }
+func Profiles() []Profile { return []Profile{Claude, Codex, Copilot, Gemini, Qwen, Kimi, Kiro, Vibe} }
 
 func (p Profile) root() string {
+	if p == Kimi && os.Getenv(p.env) == "" && os.Getenv("KIMI_SHARE_DIR") != "" {
+		p.env = "KIMI_SHARE_DIR"
+	}
 	if dir := os.Getenv(p.env); p.env != "" && dir != "" {
 		if filepath.IsAbs(dir) {
 			return dir
@@ -42,7 +48,17 @@ func (p Profile) root() string {
 	if err != nil || home == "" {
 		return ""
 	}
-	return filepath.Join(home, p.dir)
+	dir := filepath.Join(home, p.dir)
+	if p == Kimi {
+		// Prefer the current profile when both generations are installed.
+		if _, err := os.Lstat(filepath.Join(dir, p.file)); os.IsNotExist(err) {
+			legacy := filepath.Join(home, ".kimi")
+			if _, err := os.Lstat(filepath.Join(legacy, p.file)); err == nil {
+				return legacy
+			}
+		}
+	}
+	return dir
 }
 
 func (p Profile) Path() string {
@@ -58,6 +74,13 @@ func (p Profile) Available() bool {
 	if dir == "" {
 		return false
 	}
+	if p == Kimi {
+		st, err := os.Lstat(p.Path())
+		if err != nil {
+			return false
+		}
+		return st.Mode().IsRegular()
+	}
 	if st, err := os.Stat(dir); err == nil && st.IsDir() {
 		return true
 	}
@@ -67,29 +90,29 @@ func (p Profile) Available() bool {
 
 type object = map[string]any
 
-// Read only the hook tree we own. Preserve all other JSON fields and numbers.
-func (p Profile) read() (object, []byte, error) {
+func (p Profile) readFile() ([]byte, error) {
 	path := p.Path()
 	if path == "" {
-		return nil, nil, errors.New("profile path unavailable")
+		return nil, errors.New("profile path unavailable")
 	}
 	if st, err := os.Lstat(path); err == nil && !st.Mode().IsRegular() {
-		return nil, nil, errors.New("expected a regular hook settings file")
+		return nil, errors.New("expected a regular hook settings file")
 	}
-	b, err := fileutil.ReadFileWithLock(path)
-	if err != nil {
-		return nil, nil, err
-	}
+	return fileutil.ReadFileWithLock(path)
+}
+
+// Preserve other settings, including the precision of JSON numbers.
+func decodeSettings(b []byte) (object, error) {
 	if !json.Valid(b) {
-		return nil, nil, errors.New("invalid hook settings JSON")
+		return nil, errors.New("invalid hook settings JSON")
 	}
 	var root object
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
 	if err := dec.Decode(&root); err != nil || root == nil {
-		return nil, nil, errors.New("expected a hook settings object")
+		return nil, errors.New("expected a hook settings object")
 	}
-	return root, b, nil
+	return root, nil
 }
 
 func (p Profile) event() string {
@@ -117,7 +140,7 @@ func quotePath(path string) string {
 	return "'" + strings.ReplaceAll(path, "'", "'\"'\"'") + "'"
 }
 
-func (p Profile) entry(bin string, opts *Options) object {
+func (p Profile) args(opts *Options) []string {
 	args := []string{HookMarker}
 	if opts != nil {
 		args = append(args, p.executable)
@@ -132,14 +155,22 @@ func (p Profile) entry(bin string, opts *Options) object {
 			args = append(args, "--config", path)
 		}
 	}
+	return args
+}
+
+func (p Profile) command(bin string, opts *Options) string {
+	return quotePath(bin) + " " + strings.Join(p.args(opts), " ")
+}
+
+func (p Profile) entry(bin string, opts *Options) object {
 	if p == Copilot {
-		return object{"type": "command", "exec": bin, "args": args, "timeoutSec": 10}
+		return object{"type": "command", "exec": bin, "args": p.args(opts), "timeoutSec": 10}
 	}
 	timeout := 10
 	if p == Gemini {
 		timeout = 10000 // Gemini uses milliseconds.
 	}
-	cmd := object{"type": "command", "command": quotePath(bin) + " " + strings.Join(args, " "), "timeout": timeout}
+	cmd := object{"type": "command", "command": p.command(bin, opts), "timeout": timeout}
 	return object{"hooks": []any{cmd}}
 }
 
@@ -224,7 +255,18 @@ func (p Profile) withoutCrust(entries []any) ([]any, bool) {
 }
 
 func (p Profile) Installed() bool {
-	root, _, err := p.read()
+	data, err := p.readFile()
+	if err != nil {
+		return false
+	}
+	switch p {
+	case Kimi, Vibe:
+		_, found, err := p.stripTOML(data)
+		return err == nil && found
+	case Kiro:
+		return p.ownsKiroFile(data)
+	}
+	root, err := decodeSettings(data)
 	if err != nil {
 		return false
 	}
@@ -245,12 +287,22 @@ func (p Profile) Uninstall() error { return p.update("", nil) }
 
 func (p Profile) update(bin string, opts *Options) error {
 	const codexDescription = "Crust native tool checks"
-	root, original, err := p.read()
+	original, err := p.readFile()
 	missing := os.IsNotExist(err)
+	if missing && bin == "" {
+		return nil
+	}
+	if !missing && err != nil {
+		return err
+	}
+	switch p {
+	case Kimi, Vibe:
+		return p.updateTOML(original, missing, bin, opts)
+	case Kiro:
+		return p.updateKiro(original, missing, bin, opts)
+	}
+	var root object
 	if missing {
-		if bin == "" {
-			return nil
-		}
 		root = object{}
 		switch p {
 		case Copilot:
@@ -258,8 +310,11 @@ func (p Profile) update(bin string, opts *Options) error {
 		case Codex:
 			root["description"] = codexDescription
 		}
-	} else if err != nil {
-		return err
+	} else {
+		root, err = decodeSettings(original)
+		if err != nil {
+			return err
+		}
 	}
 	hooks, ok := root["hooks"].(object)
 	if !ok {
@@ -306,7 +361,10 @@ func (p Profile) update(bin string, opts *Options) error {
 	if err != nil {
 		return err
 	}
-	out = append(out, '\n')
+	return p.save(original, append(out, '\n'), missing)
+}
+
+func (p Profile) save(original, out []byte, missing bool) error {
 	if missing {
 		if err := os.MkdirAll(filepath.Dir(p.Path()), 0700); err != nil {
 			return err

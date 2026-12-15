@@ -567,6 +567,10 @@ rules:
       - "$HOME/.copilot/mcp-config.json"
       - "$HOME/.qwen/settings.json"
       - "$HOME/.kimi/mcp.json"
+      - "$HOME/.kimi/config.toml"
+      - "$HOME/.kimi-code/config.toml"
+      - "$HOME/.kiro/hooks/crust.json"
+      - "$HOME/.vibe/hooks.toml"
       - "$HOME/.kiro/settings/mcp.json"
       - "$HOME/.vibe/config.toml"
       # Roo Code config (CVE-2025-53536)

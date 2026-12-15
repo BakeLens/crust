@@ -46,8 +46,13 @@ Run `crust start`, then open or restart the CLI. Crust detects clients by their 
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-configuration) | `preToolUse` | `~/.copilot/hooks/crust.json` |
 | [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `BeforeTool` | `~/.gemini/settings.json` |
 | [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) | `PreToolUse` | `~/.qwen/settings.json` |
+| [Kimi Code](https://moonshotai.github.io/kimi-code/en/customization/hooks) | `PreToolUse` | `~/.kimi-code/config.toml` or [legacy](https://moonshotai.github.io/kimi-cli/en/customization/hooks.html) `~/.kimi/config.toml` |
+| [Kiro CLI v3](https://kiro.dev/docs/hooks/) | `PreToolUse` | `~/.kiro/hooks/crust.json` |
+| [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli/hooks) | `pre_tool` | `~/.vibe/hooks.toml` |
 
-Crust respects `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `COPILOT_HOME`. Use the same absolute paths for start and stop. In Codex, open `/hooks` and review the new or changed hook before it can run. Crust leaves trust decisions and disabled hooks under your control. `crust status --agents` reports `hook-configured` for a hook alone. This confirms configuration only. A client may still require approval or a restart.
+Kimi needs an existing user configuration. Crust prefers the current Kimi profile when both default files exist. For Kimi and Vibe, Crust appends a marked `[[hooks]]` table. It skips incompatible inline arrays and leaves edited hook tables untouched. Kiro CLI v3 loads a dedicated global file. Vibe loads new hooks on the next session and gives matching project hook names precedence.
+
+Crust respects `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `KIMI_CODE_HOME`, `KIMI_SHARE_DIR`, `KIRO_HOME` and `VIBE_HOME`. Use the same absolute paths for start and stop. In Codex, open `/hooks` and review the new or changed hook before it can run. Crust leaves trust decisions and disabled hooks under your control. `crust status --agents` reports `hook-configured` for a hook alone. This confirms configuration only. A client may still require approval or a restart.
 
 Each invocation runs `crust evaluate-hook` locally with the selected configuration and rules. A block returns a denial in the client’s format. Other calls follow the client’s normal permissions. Only events supplied by the CLI are inspected. Invalid input or events larger than 1 MiB yield no decision. Codex patch checks cover file targets, including move destinations. Use the [MCP gateway](mcp.md) for external server responses and the HTTP proxy for model traffic.
 

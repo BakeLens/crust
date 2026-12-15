@@ -13,7 +13,7 @@ func TestNativeHookLifecycle(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	for _, key := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "PATH"} {
+	for _, key := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "KIMI_CODE_HOME", "KIMI_SHARE_DIR", "KIRO_HOME", "VIBE_HOME", "PATH"} {
 		t.Setenv(key, "")
 	}
 	r := &Registry{}
@@ -33,6 +33,9 @@ func TestNativeHookLifecycle(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(p.Path()), 0700); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := os.WriteFile(hookutil.Kimi.Path(), []byte("# existing Kimi profile\n"), 0600); err != nil {
+		t.Fatal(err)
 	}
 	const original = `{"mcpServers":{"example":{"command":"node","args":["example.js"]}},"other":true}`
 	for _, p := range []hookutil.Profile{hookutil.Qwen, hookutil.Gemini} {
