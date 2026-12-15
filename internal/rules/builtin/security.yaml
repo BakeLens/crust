@@ -560,7 +560,10 @@ rules:
       # Codex CLI config (CVE-2025-61260)
       - "**/.codex/config.toml"
       - "$HOME/.codex/config.toml"
-      # User-level MCP profiles for coding CLIs
+      # User-level native hooks and MCP profiles for coding CLIs
+      - "$HOME/.codex/hooks.json"
+      - "$HOME/.copilot/hooks/crust.json"
+      - "$HOME/.gemini/settings.json"
       - "$HOME/.copilot/mcp-config.json"
       - "$HOME/.qwen/settings.json"
       - "$HOME/.kimi/mcp.json"

@@ -109,7 +109,7 @@ var knownClients = []ClientDef{
 	{
 		Client:        ClientCodexCLI,
 		CLIExecutable: "codex",
-		ConfigPath:    func() string { return homeJoin(".codex", "config.toml") },
+		ConfigPath:    cliConfig("CODEX_HOME", ".codex", "config.toml"),
 		Format:        FormatTOML,
 		ServersKey:    "mcp_servers",
 		URLKeys:       []string{urlKeyDefault},

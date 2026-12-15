@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,7 +22,9 @@ import (
 	"github.com/BakeLens/crust/internal/completion"
 	"github.com/BakeLens/crust/internal/config"
 	"github.com/BakeLens/crust/internal/daemon"
+	"github.com/BakeLens/crust/internal/daemon/registry"
 	"github.com/BakeLens/crust/internal/fileutil"
+	"github.com/BakeLens/crust/internal/hookutil"
 	"github.com/BakeLens/crust/internal/httpproxy"
 	"github.com/BakeLens/crust/internal/logger"
 	"github.com/BakeLens/crust/internal/mcpdiscover"
@@ -65,6 +68,13 @@ func main() {
 		return
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == "evaluate-hook" {
+		runEvaluateHook(os.Args[2:], os.Stdin, os.Stdout)
+		return
+	}
+	if len(os.Args) < 2 || os.Args[1] != "start" {
+		registry.Default.RegisterCLIHooks("", false)
+	}
 	logger.SetColorRenderer(cli.RenderLog)
 
 	// Check for subcommands first
@@ -204,6 +214,16 @@ func runStart(args []string) {
 		os.Exit(1)
 	}
 
+	hookConfig := ""
+	if *configPath != config.DefaultConfigPath() {
+		hookConfig, err = filepath.Abs(*configPath)
+		if err != nil {
+			tui.PrintError(err.Error())
+			os.Exit(1)
+		}
+	}
+	registry.Default.RegisterCLIHooks(hookConfig, *disableBuiltin)
+
 	// Check if we're in daemon mode (re-executed process)
 	if *daemonMode || daemon.IsDaemonMode() {
 		// We're the daemon process - run the server
@@ -299,7 +319,9 @@ func runStart(args []string) {
 			SuccessMsg: "Daemon launched",
 			Fn: func() error {
 				var err error
-				pid, err = daemon.Daemonize(daemonArgs, cfg.ProviderEnvKeys)
+				// Pass only the profile selectors understood by our CLI integrations.
+				keys := append(slices.Clone(cfg.ProviderEnvKeys), "CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "KIMI_SHARE_DIR", "KIRO_HOME", "VIBE_HOME")
+				pid, err = daemon.Daemonize(daemonArgs, keys)
 				if err != nil {
 					return fmt.Errorf("failed to start daemon: %w", err)
 				}
@@ -347,6 +369,9 @@ func runStart(args []string) {
 			fmt.Sprintf("    %s  %s  %s", tui.StyleCommand.Render("crust logs  "), tui.StyleMuted.Render("──"), "View logs"),
 			fmt.Sprintf("    %s  %s  %s", tui.StyleCommand.Render("crust stop  "), tui.StyleMuted.Render("──"), "Stop crust"),
 		})
+	}
+	if hookutil.Codex.Installed() {
+		tui.PrintInfo("Codex CLI: review new or changed Crust hooks with /hooks")
 	}
 }
 
@@ -541,10 +566,20 @@ func runAgents(args []string) {
 		switch a.Status {
 		case "protected":
 			status = tui.StyleSuccess.Render(tui.IconDot + " protected")
+		case "hook-configured":
+			status = tui.StyleMuted.Render(tui.IconCircle + " hook configured")
 		case "running":
 			status = tui.StyleWarning.Render(tui.IconDot + " running (unprotected)")
 		case "configured":
 			status = tui.StyleMuted.Render(tui.IconCircle + " configured (not running)")
+		}
+		if a.HookConfigured {
+			if a.Status != "hook-configured" {
+				status += " · hook configured"
+			}
+			if a.Name == "Codex CLI" {
+				status += " (review in /hooks)"
+			}
 		}
 		pids := ""
 		if len(a.PIDs) > 0 {
@@ -801,9 +836,8 @@ func registerCommonFlags(fs *flag.FlagSet) commonFlags {
 	}
 }
 
-// loadEngine sets up logging, loads config, and creates a rules engine.
-// Used by all proxy subcommands (wrap, mcp http).
-func loadEngine(name string, cf commonFlags, subprocessIsolation bool) *rules.Engine {
+// loadRules resolves the rule settings shared by native hooks and proxies.
+func (cf commonFlags) loadRules() config.RulesConfig {
 	logger.SetColored(false)
 	if *cf.logLevel != "" {
 		logger.SetGlobalLevelFromString(*cf.logLevel)
@@ -814,9 +848,14 @@ func loadEngine(name string, cf commonFlags, subprocessIsolation bool) *rules.En
 		cfg = config.DefaultConfig()
 	}
 
+	return cfg.Rules
+}
+
+// newEngine always returns an initialized engine or exits on startup failure.
+func (cf commonFlags) newEngine(name string, cfg config.RulesConfig, subprocessIsolation bool) *rules.Engine {
 	dir := *cf.rulesDir
 	if dir == "" {
-		dir = cfg.Rules.UserDir
+		dir = cfg.UserDir
 	}
 	if dir == "" {
 		dir = rules.DefaultUserRulesDir()
@@ -829,7 +868,7 @@ func loadEngine(name string, cf commonFlags, subprocessIsolation bool) *rules.En
 
 	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:        dir,
-		DisableBuiltin:      *cf.disableBuiltin || cfg.Rules.DisableBuiltin,
+		DisableBuiltin:      *cf.disableBuiltin || cfg.DisableBuiltin,
 		SubprocessIsolation: subprocessIsolation,
 		PreChecker:          selfprotect.Check,
 	})
@@ -853,7 +892,7 @@ func runProxyCommand(pcfg proxyRunConfig, args []string) {
 		os.Exit(1)
 	}
 
-	engine := loadEngine(pcfg.name, cf, true)
+	engine := cf.newEngine(pcfg.name, cf.loadRules(), true)
 	os.Exit(pcfg.run(engine, subCmd))
 }
 
@@ -896,7 +935,7 @@ func runMcpHTTP(args []string) {
 		os.Exit(1)
 	}
 
-	engine := loadEngine("mcp http", cf, false)
+	engine := cf.newEngine("mcp http", cf.loadRules(), false)
 	tofu := mcpgateway.NewInMemoryTOFUTracker()
 	if err := mcpgateway.ServeHTTPGateway(*upstream, *listen, engine, tofu); err != nil {
 		fmt.Fprintf(os.Stderr, "crust mcp http: %v\n", err)

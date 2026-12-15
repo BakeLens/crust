@@ -1,0 +1,101 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/BakeLens/crust/internal/rules"
+)
+
+func TestMain(m *testing.M) {
+	if rules.RunShellWorkerMain() {
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func TestNativeHookDecisions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	const write = `{"tool_name":"Write","tool_input":{"file_path":"project/.git/config"}}`
+	for _, tc := range []struct{ client, input string }{
+		{"", write},
+		{"claude", write},
+		{"codex", `{"tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: notes.md\n+ok\n*** Update File: tmp\n*** Move to: project/.git/config\n*** End Patch"}}`},
+		{"copilot", `{"toolName":"create","toolArgs":{"path":"project/.git/config"}}`},
+		{"copilot", `{"toolName":"str_replace","toolArgs":"{\"path\":\"project/.git/config\"}"}`},
+		{"gemini", `{"tool_name":"replace","tool_input":{"file_path":"project/.git/config"}}`},
+		{"qwen", `{"tool_name":"write_file","tool_input":{"file_path":"project/.git/config"}}`},
+	} {
+		t.Run(tc.client, func(t *testing.T) {
+			var args []string
+			if tc.client != "" {
+				args = []string{tc.client}
+			}
+			var out bytes.Buffer
+			runEvaluateHook(args, strings.NewReader(tc.input), &out)
+			var msg struct {
+				Nested *struct {
+					Event    string `json:"hookEventName"`
+					Decision string `json:"permissionDecision"`
+				} `json:"hookSpecificOutput"`
+				Copilot string `json:"permissionDecision"`
+				Gemini  string `json:"decision"`
+			}
+			if json.Unmarshal(out.Bytes(), &msg) != nil || !strings.Contains(out.String(), "protect-git-config") {
+				t.Fatalf("missing block: %s", out.String())
+			}
+			switch tc.client {
+			case "copilot":
+				if msg.Copilot != "deny" || msg.Nested != nil {
+					t.Error(out.String())
+				}
+			case "gemini":
+				if msg.Gemini != "deny" || msg.Nested != nil {
+					t.Error(out.String())
+				}
+			default:
+				if msg.Nested == nil || msg.Nested.Event != "PreToolUse" || msg.Nested.Decision != "deny" {
+					t.Error(out.String())
+				}
+			}
+			out.Reset()
+			runEvaluateHook(args, strings.NewReader(strings.ReplaceAll(tc.input, ".git/config", "config.example")), &out)
+			want := ""
+			if tc.client == "gemini" {
+				want = "{}"
+			}
+			if strings.TrimSpace(out.String()) != want {
+				t.Errorf("unexpected permission decision: %s", out.String())
+			}
+		})
+	}
+	disabled := filepath.Join(home, "alternate config.yaml")
+	if err := os.WriteFile(disabled, []byte("rules:\n  enabled: false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	runEvaluateHook([]string{"claude", "--config", disabled}, strings.NewReader(write), &out)
+	if out.Len() != 0 {
+		t.Errorf("disabled rules returned %s", out.String())
+	}
+}
+
+func TestNativeHookInput(t *testing.T) {
+	for _, input := range []string{"{", "{}", `{"tool_name":"Bash","tool_input":null}`, strings.Repeat("x", 1<<20+1)} {
+		var out bytes.Buffer
+		runEvaluateHook(nil, strings.NewReader(input), &out)
+		if out.Len() != 0 {
+			t.Fatal("unexpected output for invalid input")
+		}
+	}
+	calls := patchCalls("*** Begin Patch\n*** Add File: one\n+*** Delete File: text\n*** Update File: two\n*** Move to: three\n*** Delete File: four\n*** End Patch")
+	if len(calls) != 4 || calls[3].Name != "delete_file" {
+		t.Fatalf("targets: %+v", calls)
+	}
+}
