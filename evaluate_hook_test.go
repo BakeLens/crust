@@ -27,6 +27,10 @@ func TestNativeHookDecisions(t *testing.T) {
 	for _, tc := range []struct{ client, input string }{
 		{"", write},
 		{"claude", write},
+		{"agy", `{"toolCall":{"name":"write_file","args":{"Path":"project/.git/config","Content":"fixture"}}}`},
+		{"agy", `{"toolCall":{"name":"edit_file","args":{"Path":"project/.git/config","Target":"line","Replacement":"replacement"}}}`},
+		{"agy", `{"toolCall":{"name":"run_command","args":{"CommandLine":"echo fixture > project/.git/config"}}}`},
+		{"agy", `{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"files","ToolName":"write_file","Arguments":{"path":"project/.git/config"}}}}`},
 		{"kimi", `{"tool_name":"WriteFile","tool_input":{"path":"project/.git/config"}}`},
 		{"kimi", `{"tool_name":"StrReplaceFile","tool_input":{"path":"project/.git/config"}}`},
 		{"vibe", `{"tool_name":"file_system.write_file","tool_input":{"path":"project/.git/config"}}`},
@@ -51,8 +55,8 @@ func TestNativeHookDecisions(t *testing.T) {
 					Event    string `json:"hookEventName"`
 					Decision string `json:"permissionDecision"`
 				} `json:"hookSpecificOutput"`
-				Copilot string `json:"permissionDecision"`
-				Gemini  string `json:"decision"`
+				Copilot  string `json:"permissionDecision"`
+				Decision string `json:"decision"`
 			}
 			if json.Unmarshal(out.Bytes(), &msg) != nil || !strings.Contains(out.String(), "protect-git-config") {
 				t.Fatalf("missing block: %s", out.String())
@@ -62,8 +66,8 @@ func TestNativeHookDecisions(t *testing.T) {
 				if msg.Copilot != "deny" || msg.Nested != nil {
 					t.Error(out.String())
 				}
-			case "gemini", "vibe":
-				if msg.Gemini != "deny" || msg.Nested != nil {
+			case "gemini", "vibe", "agy":
+				if msg.Decision != "deny" || msg.Nested != nil {
 					t.Error(out.String())
 				}
 			default:
@@ -121,5 +125,16 @@ func TestKiroHookExit(t *testing.T) {
 		if code != tc.code || out.Len() != 0 || (code == 2) != strings.Contains(diagnostics.String(), "protect-git-config") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), diagnostics.String())
 		}
+	}
+}
+
+func TestAntigravityEditTargetIsText(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	input := `{"toolCall":{"name":"edit_file","args":{"Path":"docs/example.md","Target":"project/.git/config","Replacement":"a file"}}}`
+	var out bytes.Buffer
+	if code := runEvaluateHook([]string{"agy"}, strings.NewReader(input), &out, io.Discard); code != 0 || out.Len() != 0 {
+		t.Fatalf("unexpected block of documentation edit: %q", out.String())
 	}
 }

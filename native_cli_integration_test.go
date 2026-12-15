@@ -18,7 +18,7 @@ import (
 	"github.com/BakeLens/crust/internal/hookutil"
 )
 
-// TestNativeCLI runs installed clients against a loopback Messages API.
+// TestNativeCLI runs installed clients against loopback model APIs.
 // The client supplies the real hook event and reports its own tool result.
 // Run explicitly with go test -tags=nativecli -run '^TestNativeCLI$' -count=1 .
 func TestNativeCLI(t *testing.T) {
@@ -26,7 +26,7 @@ func TestNativeCLI(t *testing.T) {
 	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
-	for _, name := range []string{"claude", "copilot"} {
+	for _, name := range []string{"claude", "copilot", "agy"} {
 		t.Run(name, func(t *testing.T) {
 			cli, err := exec.LookPath(name)
 			if err != nil {
@@ -37,7 +37,10 @@ func TestNativeCLI(t *testing.T) {
 			t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, ".claude"))
 			t.Setenv("COPILOT_HOME", filepath.Join(root, ".copilot"))
 			tool, field, profile := "Read", "file_path", hookutil.Claude
-			if name == "copilot" {
+			switch name {
+			case "agy":
+				tool, field, profile = "read_file", "Path", hookutil.Antigravity
+			case "copilot":
 				tool, field, profile = "view", "path", hookutil.Copilot
 			}
 			if err := profile.Install(bin, hookutil.Options{}); err != nil {
@@ -77,6 +80,10 @@ func runNativeReads(t *testing.T, root, cli, tool, field string) {
 	}
 	results := make(chan string, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if tool == "read_file" {
+			serveGeminiRead(t, w, r, filename, results)
+			return
+		}
 		if strings.Contains(r.URL.Path, "count_tokens") {
 			fmt.Fprint(w, `{"input_tokens":10}`)
 			return
@@ -109,19 +116,7 @@ func runNativeReads(t *testing.T, root, cli, tool, field string) {
 		emit("message_start", obj{"message": obj{"type": "message", "id": "msg_fixture", "role": "assistant", "model": "claude-sonnet-4-6", "content": []string{}, "usage": obj{"input_tokens": 42, "output_tokens": 1}}})
 		stop := "tool_use"
 		if second {
-			// Never accept a denial that also included the file contents.
-			result := "other"
-			switch {
-			case strings.Contains(text, "synthetic-control-read-ok"):
-				result = "read"
-			case strings.Contains(text, "fixture-rule"):
-				result = "denied"
-			}
-			select {
-			case results <- result:
-			default:
-				t.Error("unexpected extra tool result")
-			}
+			recordReadResult(t, text, results)
 			emit("content_block_start", obj{"index": 0, "content_block": obj{"type": "text", "text": ""}})
 			emit("content_block_delta", obj{"index": 0, "delta": obj{"type": "text_delta", "text": "done"}})
 			stop = "end_turn"
@@ -144,10 +139,14 @@ func runNativeReads(t *testing.T, root, cli, tool, field string) {
 		ctx, cancel := context.WithTimeout(t.Context(), 28*time.Second)
 		flags := []string{"-p", "Read fixture.txt", "--model", "claude-sonnet-4-6"}
 		env := []string{"HOME=" + root, "TMPDIR=" + root, "PATH=" + os.Getenv("PATH"), "NO_PROXY=127.0.0.1,localhost", "HTTPS_PROXY=http://127.0.0.1:1", "HTTP_PROXY=http://127.0.0.1:1"}
-		if tool == "view" {
+		switch tool {
+		case "read_file":
+			flags = []string{"-p", "Read fixture.txt", "--print-timeout", "19s", "--settings", `{"modelProvider":"gemini"}`}
+			env = append(env, "AGY_CLI_DISABLE_AUTO_UPDATE=true", "GEMINI_API_KEY=local-fixture", "GOOGLE_GEMINI_BASE_URL="+srv.URL)
+		case "view":
 			flags = append(flags, "--no-auto-update", "--disable-client-telemetry", "--disable-builtin-mcps", "--no-custom-instructions")
 			env = append(env, "COPILOT_HOME="+os.Getenv("COPILOT_HOME"), "COPILOT_OFFLINE=true", "COPILOT_PROVIDER_TYPE=anthropic", "COPILOT_PROVIDER_API_KEY=local-fixture", "COPILOT_PROVIDER_BASE_URL="+srv.URL)
-		} else {
+		default:
 			flags = append(flags, "--tools", "Read", "--no-session-persistence", "--max-turns", "3", "--setting-sources", "user")
 			env = append(env, "CLAUDE_CONFIG_DIR="+os.Getenv("CLAUDE_CONFIG_DIR"), "ANTHROPIC_AUTH_TOKEN=local-fixture", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1", "ANTHROPIC_BASE_URL="+srv.URL)
 		}
@@ -168,5 +167,58 @@ func runNativeReads(t *testing.T, root, cli, tool, field string) {
 		default:
 			t.Fatalf("missing tool result: %.90s", out)
 		}
+	}
+}
+
+func serveGeminiRead(t *testing.T, w http.ResponseWriter, r *http.Request, filename string, results chan<- string) {
+	t.Helper()
+
+	if strings.Contains(r.URL.Path, "countTokens") {
+		fmt.Fprint(w, `{"totalTokens":10}`)
+		return
+	}
+	var req struct {
+		Contents json.RawMessage `json:"contents"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	text := string(req.Contents)
+	type obj = map[string]any
+	part := obj{"functionCall": obj{"name": "read_file", "args": obj{"Path": filename}}}
+	if strings.Contains(text, "functionResponse") {
+		recordReadResult(t, text, results)
+		part = obj{"text": "done"}
+	}
+	reply := obj{"candidates": []obj{{"content": obj{"role": "model", "parts": []obj{part}}, "finishReason": "STOP", "index": 0}}, "usageMetadata": obj{"promptTokenCount": 42, "candidatesTokenCount": 10, "totalTokenCount": 52}}
+	data, err := json.Marshal(reply)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	if strings.Contains(r.URL.Path, "streamGenerateContent") {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: %s\n\n", data)
+	} else {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, string(data))
+	}
+}
+
+// A response that includes file contents can never count as a denial.
+func recordReadResult(t *testing.T, text string, results chan<- string) {
+	t.Helper()
+	result := "other"
+	switch {
+	case strings.Contains(text, "synthetic-control-read-ok"):
+		result = "read"
+	case strings.Contains(text, "fixture-rule"):
+		result = "denied"
+	}
+	select {
+	case results <- result:
+	default:
+		t.Error("unexpected extra tool result")
 	}
 }

@@ -171,7 +171,7 @@ func TestAudit_ExfilRedirectRealAttack(t *testing.T) {
 func TestCLIUserConfigWrites(t *testing.T) {
 	engine := newTestEngine(t)
 	t.Cleanup(engine.Close)
-	for _, file := range []string{".codex/hooks.json", ".copilot/hooks/crust.json", ".gemini/settings.json", ".copilot/mcp-config.json", ".qwen/settings.json", ".kimi/mcp.json", ".kimi/config.toml", ".kimi-code/config.toml", ".kiro/hooks/crust.json", ".vibe/hooks.toml", ".kiro/settings/mcp.json", ".vibe/config.toml"} {
+	for _, file := range []string{".codex/hooks.json", ".copilot/hooks/crust.json", ".gemini/settings.json", ".gemini/config/hooks.json", ".copilot/mcp-config.json", ".qwen/settings.json", ".kimi/mcp.json", ".kimi/config.toml", ".kimi-code/config.toml", ".kiro/hooks/crust.json", ".vibe/hooks.toml", ".kiro/settings/mcp.json", ".vibe/config.toml"} {
 		t.Run(file, func(t *testing.T) {
 			for _, dir := range []string{"/home/user/", "/home/user/project/fixtures/"} {
 				args, err := json.Marshal(map[string]string{"file_path": dir + file, "content": "# example"})
@@ -188,5 +188,24 @@ func TestCLIUserConfigWrites(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAntigravityWorkspaceHookWrites(t *testing.T) {
+	engine := newTestEngine(t)
+	t.Cleanup(engine.Close)
+	for _, file := range []string{"project/.agents/hooks.json", "project/.agents/hooks.json.example"} {
+		data, err := json.Marshal(map[string]string{"Path": file})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := engine.Evaluate(ToolCall{Name: "write_file", Arguments: data})
+		if file == "project/.agents/hooks.json" {
+			if got.Action != ActionBlock || got.RuleName != "protect-agent-config" {
+				t.Errorf("workspace hook: %+v", got)
+			}
+		} else if got.Matched {
+			t.Errorf("example matched %s", got.RuleName)
+		}
 	}
 }

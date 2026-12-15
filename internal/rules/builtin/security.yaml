@@ -564,6 +564,8 @@ rules:
       - "$HOME/.codex/hooks.json"
       - "$HOME/.copilot/hooks/crust.json"
       - "$HOME/.gemini/settings.json"
+      - "$HOME/.gemini/config/hooks.json"
+      - "**/.agents/hooks.json"
       - "$HOME/.copilot/mcp-config.json"
       - "$HOME/.qwen/settings.json"
       - "$HOME/.kimi/mcp.json"

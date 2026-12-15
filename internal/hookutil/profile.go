@@ -21,18 +21,21 @@ type Profile struct {
 }
 
 var (
-	Kimi    = Profile{"Kimi Code CLI", "kimi", "KIMI_CODE_HOME", ".kimi-code", "config.toml"}
-	Kiro    = Profile{"Kiro CLI", "kiro-cli", "KIRO_HOME", ".kiro", "hooks/crust.json"}
-	Vibe    = Profile{"Mistral Vibe", "vibe", "VIBE_HOME", ".vibe", "hooks.toml"}
-	Gemini  = Profile{"Gemini CLI", "gemini", "", ".gemini", "settings.json"}
-	Qwen    = Profile{"Qwen Code", "qwen", "", ".qwen", "settings.json"}
-	Claude  = Profile{"Claude Code", "claude", "CLAUDE_CONFIG_DIR", ".claude", "settings.json"}
-	Codex   = Profile{"Codex CLI", "codex", "CODEX_HOME", ".codex", "hooks.json"}
-	Copilot = Profile{"GitHub Copilot CLI", "copilot", "COPILOT_HOME", ".copilot", "hooks/crust.json"}
+	Antigravity = Profile{"Antigravity CLI", "agy", "", ".gemini", "config/hooks.json"}
+	Kimi        = Profile{"Kimi Code CLI", "kimi", "KIMI_CODE_HOME", ".kimi-code", "config.toml"}
+	Kiro        = Profile{"Kiro CLI", "kiro-cli", "KIRO_HOME", ".kiro", "hooks/crust.json"}
+	Vibe        = Profile{"Mistral Vibe", "vibe", "VIBE_HOME", ".vibe", "hooks.toml"}
+	Gemini      = Profile{"Gemini CLI", "gemini", "", ".gemini", "settings.json"}
+	Qwen        = Profile{"Qwen Code", "qwen", "", ".qwen", "settings.json"}
+	Claude      = Profile{"Claude Code", "claude", "CLAUDE_CONFIG_DIR", ".claude", "settings.json"}
+	Codex       = Profile{"Codex CLI", "codex", "CODEX_HOME", ".codex", "hooks.json"}
+	Copilot     = Profile{"GitHub Copilot CLI", "copilot", "COPILOT_HOME", ".copilot", "hooks/crust.json"}
 )
 
 // Profiles lists clients with native command hooks.
-func Profiles() []Profile { return []Profile{Claude, Codex, Copilot, Gemini, Qwen, Kimi, Kiro, Vibe} }
+func Profiles() []Profile {
+	return []Profile{Claude, Codex, Copilot, Gemini, Qwen, Kimi, Kiro, Vibe, Antigravity}
+}
 
 func (p Profile) root() string {
 	if p == Kimi && os.Getenv(p.env) == "" && os.Getenv("KIMI_SHARE_DIR") != "" {
@@ -81,11 +84,25 @@ func (p Profile) Available() bool {
 		}
 		return st.Mode().IsRegular()
 	}
-	if st, err := os.Stat(dir); err == nil && st.IsDir() {
+	if _, err := exec.LookPath(p.executable); err == nil {
 		return true
 	}
-	_, err := exec.LookPath(p.executable)
-	return err == nil
+	// A shared ~/.gemini directory alone identifies neither client.
+	switch p {
+	case Gemini:
+		st, err := os.Stat(p.Path())
+		if err != nil {
+			return false
+		}
+		return st.Mode().IsRegular()
+	case Antigravity:
+		dir = filepath.Join(dir, "antigravity-cli")
+	}
+	st, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	return st.IsDir()
 }
 
 type object = map[string]any
@@ -113,6 +130,14 @@ func decodeSettings(b []byte) (object, error) {
 		return nil, errors.New("expected a hook settings object")
 	}
 	return root, nil
+}
+
+// Antigravity indexes definitions by name instead of a shared "hooks" key.
+func (p Profile) hookKey() string {
+	if p == Antigravity {
+		return "crust-pre-tool"
+	}
+	return "hooks"
 }
 
 func (p Profile) event() string {
@@ -171,7 +196,11 @@ func (p Profile) entry(bin string, opts *Options) object {
 		timeout = 10000 // Gemini uses milliseconds.
 	}
 	cmd := object{"type": "command", "command": p.command(bin, opts), "timeout": timeout}
-	return object{"hooks": []any{cmd}}
+	group := object{"hooks": []any{cmd}}
+	if p == Antigravity {
+		group["matcher"] = ".*"
+	}
+	return group
 }
 
 // Recognize only the command form we install, including the previous
@@ -270,7 +299,10 @@ func (p Profile) Installed() bool {
 	if err != nil {
 		return false
 	}
-	hooks, _ := root["hooks"].(object)
+	hooks, _ := root[p.hookKey()].(object)
+	if p == Antigravity && hooks["enabled"] == false {
+		return false
+	}
 	entries, _ := hooks[p.event()].([]any)
 	_, found := p.withoutCrust(entries)
 	return found
@@ -316,9 +348,9 @@ func (p Profile) update(bin string, opts *Options) error {
 			return err
 		}
 	}
-	hooks, ok := root["hooks"].(object)
+	hooks, ok := root[p.hookKey()].(object)
 	if !ok {
-		if _, exists := root["hooks"]; exists {
+		if _, exists := root[p.hookKey()]; exists {
 			return errors.New("invalid hooks object")
 		}
 		hooks = object{}
@@ -333,8 +365,18 @@ func (p Profile) update(bin string, opts *Options) error {
 		if p == Copilot && !missing && !found {
 			return errors.New("existing Copilot crust.json belongs to another configuration")
 		}
+		if p == Antigravity {
+			if _, exists := root[p.hookKey()]; exists && (!found || hooks["enabled"] == false) {
+				return errors.New("existing Antigravity hook is disabled or uses the Crust name")
+			}
+			// Explicitly enable only when creating the entire file. In a shared
+			// file the default is enabled; retain an existing empty file on stop.
+			if missing {
+				hooks["enabled"] = true
+			}
+		}
 		hooks[event] = append(keep, p.entry(bin, opts))
-		root["hooks"] = hooks
+		root[p.hookKey()] = hooks
 	} else {
 		if !found {
 			return nil
@@ -344,8 +386,14 @@ func (p Profile) update(bin string, opts *Options) error {
 		} else {
 			delete(hooks, event)
 		}
+		if p == Antigravity && len(hooks) == 1 && hooks["enabled"] == true {
+			if len(root) == 1 {
+				return p.replace(original, nil)
+			}
+			delete(hooks, "enabled")
+		}
 		if len(hooks) == 0 {
-			delete(root, "hooks")
+			delete(root, p.hookKey())
 		}
 		if p == Codex && root["description"] == codexDescription {
 			delete(root, "description")

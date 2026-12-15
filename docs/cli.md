@@ -44,11 +44,14 @@ Run `crust start`, then open or restart the CLI. Crust detects clients by their 
 | [Claude Code](https://code.claude.com/docs/en/hooks) | `PreToolUse` | `~/.claude/settings.json` |
 | [Codex CLI](https://developers.openai.com/codex/hooks/) | `PreToolUse` | `~/.codex/hooks.json` |
 | [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/hooks-configuration) | `preToolUse` | `~/.copilot/hooks/crust.json` |
+| [Antigravity CLI](https://antigravity.google/docs/hooks/) | `PreToolUse` | `~/.gemini/config/hooks.json` |
 | [Gemini CLI](https://geminicli.com/docs/hooks/reference/) | `BeforeTool` | `~/.gemini/settings.json` |
 | [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/) | `PreToolUse` | `~/.qwen/settings.json` |
 | [Kimi Code](https://moonshotai.github.io/kimi-code/en/customization/hooks) | `PreToolUse` | `~/.kimi-code/config.toml` or [legacy](https://moonshotai.github.io/kimi-cli/en/customization/hooks.html) `~/.kimi/config.toml` |
 | [Kiro CLI v3](https://kiro.dev/docs/hooks/) | `PreToolUse` | `~/.kiro/hooks/crust.json` |
 | [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli/hooks) | `pre_tool` | `~/.vibe/hooks.toml` |
+
+Antigravity CLI (`agy`) loads the named `crust-pre-tool` hook from its global hooks file. This file is also shared with the Antigravity app and IDE. Open `/hooks` in a new session to check it. Crust respects disabled or conflicting entries and leaves project-level `.agents/hooks.json` untouched. The separate Gemini CLI integration requires `gemini` on `PATH` or a Gemini settings file.
 
 Kimi needs an existing user configuration. Crust prefers the current Kimi profile when both default files exist. For Kimi and Vibe, Crust appends a marked `[[hooks]]` table. It skips incompatible inline arrays and leaves edited hook tables untouched. Kiro CLI v3 loads a dedicated global file. Vibe loads new hooks on the next session and gives matching project hook names precedence.
 

@@ -34,6 +34,9 @@ func TestNativeHookLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.MkdirAll(filepath.Join(home, ".gemini", "antigravity-cli"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(hookutil.Kimi.Path(), []byte("# existing Kimi profile\n"), 0600); err != nil {
 		t.Fatal(err)
 	}

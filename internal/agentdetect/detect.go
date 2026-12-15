@@ -38,6 +38,7 @@ type DetectedAgent struct {
 // Matching is case-aware via pathutil.DefaultFS().Lower() (case-insensitive
 // on Windows/macOS APFS, case-sensitive on Linux).
 var KnownAgents = []AgentSignature{
+	{Name: hookutil.Antigravity.Name, ExeNames: []string{"agy", "antigravity"}},
 	{
 		Name:     "Claude Code",
 		ExeNames: []string{"claude"},
