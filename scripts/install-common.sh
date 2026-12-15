@@ -439,21 +439,17 @@ download() {
 
 get_latest_version() {
     local url="https://api.github.com/repos/${GITHUB_REPO}/releases/latest"
-    local version
-    if command -v curl &>/dev/null; then
-        version=$(curl -fsSL "$url" 2>/dev/null | grep '"tag_name"' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-    elif command -v wget &>/dev/null; then
-        version=$(wget -qO- "$url" 2>/dev/null | grep '"tag_name"' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-    elif command -v fetch &>/dev/null; then
-        version=$(fetch -qo - "$url" 2>/dev/null | grep '"tag_name"' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
-    fi
-    echo "${version:-main}"
+    local release
+    release=$(download "$url" -) || return 1
+    printf '%s\n' "$release" | sed -nE 's/.*"tag_name":[[:space:]]*"([^"]+)".*/\1/p' | head -1
 }
 
 resolve_version() {
     if [ "$VERSION" = "latest" ]; then
         spinner_start "Fetching latest version"
-        VERSION=$(get_latest_version)
+        if ! VERSION=$(get_latest_version) || [ -z "$VERSION" ]; then
+            spinner_fail "Cannot resolve the latest release. Retry or specify --version <tag>."
+        fi
         spinner_ok "Version ${VERSION}"
     else
         ok "Version ${VERSION}"
@@ -492,10 +488,8 @@ clone_repo() {
     spinner_start "Cloning repository"
     if git clone --depth 1 --branch "$version" "https://github.com/${GITHUB_REPO}.git" "$target" >/dev/null 2>&1; then
         spinner_ok "Repository cloned"
-    elif git clone --depth 1 "https://github.com/${GITHUB_REPO}.git" "$target" >/dev/null 2>&1; then
-        spinner_ok "Repository cloned (main branch)"
     else
-        spinner_fail "Clone failed — check your internet connection"
+        spinner_fail "Cannot clone '$version'. Check the tag or branch and your connection."
     fi
 }
 
@@ -511,7 +505,6 @@ build_go_binary() {
     fi
     if (
         cd "$src_dir"
-        go fix ./... >/dev/null 2>&1 || true
         # shellcheck disable=SC2086
         go build ${tags_flag} -ldflags "-X main.Version=${version#v}" -o crust .
     ); then
