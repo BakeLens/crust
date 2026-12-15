@@ -836,9 +836,8 @@ func registerCommonFlags(fs *flag.FlagSet) commonFlags {
 	}
 }
 
-// loadEngine sets up logging, loads config, and creates a rules engine.
-// Used by all proxy subcommands (wrap, mcp http).
-func loadEngine(name string, cf commonFlags, subprocessIsolation bool) *rules.Engine {
+// loadRules resolves the rule settings shared by native hooks and proxies.
+func (cf commonFlags) loadRules() config.RulesConfig {
 	logger.SetColored(false)
 	if *cf.logLevel != "" {
 		logger.SetGlobalLevelFromString(*cf.logLevel)
@@ -849,13 +848,14 @@ func loadEngine(name string, cf commonFlags, subprocessIsolation bool) *rules.En
 		cfg = config.DefaultConfig()
 	}
 
-	if name == "evaluate-hook" && !cfg.Rules.Enabled {
-		return nil
-	}
+	return cfg.Rules
+}
 
+// newEngine always returns an initialized engine or exits on startup failure.
+func (cf commonFlags) newEngine(name string, cfg config.RulesConfig, subprocessIsolation bool) *rules.Engine {
 	dir := *cf.rulesDir
 	if dir == "" {
-		dir = cfg.Rules.UserDir
+		dir = cfg.UserDir
 	}
 	if dir == "" {
 		dir = rules.DefaultUserRulesDir()
@@ -868,7 +868,7 @@ func loadEngine(name string, cf commonFlags, subprocessIsolation bool) *rules.En
 
 	engine, err := rules.NewEngine(context.Background(), gitleaks.New, rules.EngineConfig{
 		UserRulesDir:        dir,
-		DisableBuiltin:      *cf.disableBuiltin || cfg.Rules.DisableBuiltin,
+		DisableBuiltin:      *cf.disableBuiltin || cfg.DisableBuiltin,
 		SubprocessIsolation: subprocessIsolation,
 		PreChecker:          selfprotect.Check,
 	})
@@ -892,7 +892,7 @@ func runProxyCommand(pcfg proxyRunConfig, args []string) {
 		os.Exit(1)
 	}
 
-	engine := loadEngine(pcfg.name, cf, true)
+	engine := cf.newEngine(pcfg.name, cf.loadRules(), true)
 	os.Exit(pcfg.run(engine, subCmd))
 }
 
@@ -935,7 +935,7 @@ func runMcpHTTP(args []string) {
 		os.Exit(1)
 	}
 
-	engine := loadEngine("mcp http", cf, false)
+	engine := cf.newEngine("mcp http", cf.loadRules(), false)
 	tofu := mcpgateway.NewInMemoryTOFUTracker()
 	if err := mcpgateway.ServeHTTPGateway(*upstream, *listen, engine, tofu); err != nil {
 		fmt.Fprintf(os.Stderr, "crust mcp http: %v\n", err)

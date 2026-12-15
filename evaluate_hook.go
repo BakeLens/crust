@@ -39,10 +39,11 @@ func runEvaluateHook(args []string, input io.Reader, output io.Writer) {
 	if len(calls) == 0 {
 		return
 	}
-	engine := loadEngine("evaluate-hook", flags, true)
-	if engine == nil {
+	cfg := flags.loadRules()
+	if !cfg.Enabled {
 		return
 	}
+	engine := flags.newEngine("evaluate-hook", cfg, true)
 	defer engine.Close()
 	for _, call := range calls {
 		result := engine.Evaluate(call)
