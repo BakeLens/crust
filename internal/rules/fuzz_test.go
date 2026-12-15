@@ -2256,7 +2256,7 @@ func FuzzPipeBypass(f *testing.F) {
 					normalized := normalizer.Normalize(echoArg)
 					if isCriticalPath(normalized) {
 						// Get the wrapped command (first word after xargs)
-						wrappedCmd := strings.Fields(right)
+						wrappedCmd := firstLineFields(right)
 						knownDangerous := map[string]bool{
 							"cat": true, "head": true, "tail": true, "less": true,
 							"more": true, "rm": true, "cp": true, "mv": true,
@@ -2271,6 +2271,29 @@ func FuzzPipeBypass(f *testing.F) {
 			}
 		}
 	})
+}
+
+// The simple pipeline check only considers arguments on the current line.
+// Fields alone would consume the first word of the next command.
+func firstLineFields(s string) []string {
+	line, _, _ := strings.Cut(s, "\n")
+	return strings.Fields(line)
+}
+
+func TestFirstLineFields(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  []string
+	}{
+		{"  printf hello", []string{"printf", "hello"}},
+		{"\nprintf hello", nil},
+		{" \t\r\nprintf hello", nil},
+		{"printf hello\nprintf world", []string{"printf", "hello"}},
+	} {
+		if got := firstLineFields(tc.input); !slices.Equal(got, tc.want) {
+			t.Errorf("firstLineFields(%q) = %q, want %q", tc.input, got, tc.want)
+		}
+	}
 }
 
 // =============================================================================
