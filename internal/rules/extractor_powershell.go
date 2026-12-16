@@ -72,8 +72,9 @@ func decodePowerShellEncodedCommand(encoded string) (string, bool) {
 var unquotedAbsPathRe = regexp.MustCompile(`(?:/[a-zA-Z0-9_.~/-]+|[A-Za-z]:[/\\][a-zA-Z0-9_.~\\/:-]+)`)
 
 // winBackslashPathRe matches Windows drive-letter paths and UNC paths with backslashes.
-// Examples: C:\Users\user\.env, \\server\share\.env
-var winBackslashPathRe = regexp.MustCompile(`(?:[A-Za-z]:\\|\\\\)(?:[a-zA-Z0-9_.~-]+\\)*[a-zA-Z0-9_.~*-]+`)
+// A drive must start a path. Rewriting a suffix inside a shell word can
+// change an escape into a path separator before command-name extraction.
+var winBackslashPathRe = regexp.MustCompile(`(?:(?:^|[\s"'=,:;/|&()<>])[A-Za-z]:\\|\\\\)(?:[a-zA-Z0-9_.~-]+\\)*[a-zA-Z0-9_.~*-]+`)
 
 // winCmdEnvPathRe matches cmd.exe-style %VAR%\path patterns.
 // Examples: %USERPROFILE%\.env, %APPDATA%\config\settings.ini
