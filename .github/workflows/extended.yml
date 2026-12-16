@@ -93,7 +93,11 @@ jobs:
           restore-keys: |
             fuzz-corpus-${{ runner.os }}-
 
+      # Each target starts one worker per logical CPU by default. Bound the
+      # worker pool even when two targets run at the same time.
       - name: Fuzz tests (critical, 30s each — every PR)
+        env:
+          GOMAXPROCS: '4'
         run: |
           # Critical fuzz targets (30s each, sequential — these are the most
           # security-sensitive and get more fuzzing time).
@@ -105,6 +109,8 @@ jobs:
           /tmp/rules.fuzz -test.fuzz=FuzzConfusableBypass -test.fuzztime=30s -test.short -test.fuzzcachedir=/tmp/fuzz-cache
 
       - name: Fuzz tests (full suite, 15s each — parallelized)
+        env:
+          GOMAXPROCS: '4'
         run: |
           # Run full suite in parallel batches (2 at a time) to cut wall time
           # while keeping enough CPU per fuzzer for meaningful coverage.
