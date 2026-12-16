@@ -2,6 +2,7 @@ package mcpgateway
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/BakeLens/crust/internal/jsonrpc"
@@ -42,6 +43,32 @@ func TestInspectRequest_BlockedEnvFile(t *testing.T) {
 	}
 	if result.RuleName == "" {
 		t.Error("expected non-empty RuleName")
+	}
+}
+
+func TestInspectRequest_AttachmentPaths(t *testing.T) {
+	engine := testutil.NewEngine(t)
+	for _, tool := range []string{"confluence_upload_attachment", "jira_upload_attachment"} {
+		t.Run(tool, func(t *testing.T) {
+			for _, tc := range []struct {
+				path string
+				want InspectDecision
+			}{
+				{"/project/.env", Block},
+				{"/project/report.pdf", Forward},
+			} {
+				params := fmt.Sprintf(`{"name":%q,"arguments":{"file_path":%q}}`, tool, tc.path)
+				got := InspectRequest(engine, &jsonrpc.Message{
+					JSONRPC: "2.0",
+					ID:      json.RawMessage(`1`),
+					Method:  "tools/call",
+					Params:  json.RawMessage(params),
+				})
+				if got.Decision != tc.want || (tc.want == Block && got.RuleName != "protect-env-files") {
+					t.Errorf("%s: decision %v, rule %q, want decision %v", tc.path, got.Decision, got.RuleName, tc.want)
+				}
+			}
+		})
 	}
 }
 
