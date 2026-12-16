@@ -31,6 +31,10 @@ jobs:
           set -eu
           test -f "$SDKROOT/usr/include/stdlib.h"
           brew install node@24 llvm lld
+          # Go asks Clang for strip when linking a cgo binary with debug info.
+          tools=$(mktemp -d)
+          ln -s "$(brew --prefix llvm)/bin/llvm-strip" "$tools/strip"
+          echo "$tools" >> "$GITHUB_PATH"
           echo "$(brew --prefix node@24)/bin" >> "$GITHUB_PATH"
           {
             echo "CC=$(brew --prefix llvm)/bin/clang"
