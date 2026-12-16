@@ -3873,6 +3873,21 @@ func TestNormalizeWinPaths(t *testing.T) {
 			want:  "Get-Content C:/Users/user/.env",
 		},
 		{
+			name:  "drive at start and after assignment or quotes",
+			input: `C:\bin\app.exe --out=D:\data\file.txt "e:\tmp\a" 'F:\tmp\b'`,
+			want:  `C:/bin/app.exe --out=D:/data/file.txt "e:/tmp/a" 'F:/tmp/b'`,
+		},
+		{
+			name:  "drive after shell operators",
+			input: `echo ok>C:\tmp\a&&D:\bin\app.exe`,
+			want:  `echo ok>C:/tmp/a&&D:/bin/app.exe`,
+		},
+		{
+			name:  "drive-like suffix inside a word",
+			input: `*A:\0 wordB:\text C:\tmp\file`,
+			want:  `*A:\0 wordB:\text C:/tmp/file`,
+		},
+		{
 			name:  "UNC path",
 			input: `Copy-Item \\server\share\.env`,
 			want:  "Copy-Item //server/share/.env",
