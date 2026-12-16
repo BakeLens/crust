@@ -93,34 +93,18 @@ func TestEngine_VariableExpansion(t *testing.T) {
 		t.Fatalf("Failed to create engine: %v", err)
 	}
 
-	// Test: cat $HOME/.env should be blocked (variable expansion)
-	call := makeToolCall("Bash", map[string]any{
-		"command": "cat $HOME/.env",
-	})
-	result := engine.Evaluate(call)
-
-	if !result.Matched {
-		t.Errorf("Expected cat $HOME/.env to be blocked, but it wasn't")
-	}
-
-	// Test: cat ${HOME}/.env should also be blocked (braced variable)
-	call = makeToolCall("Bash", map[string]any{
-		"command": "cat ${HOME}/.env",
-	})
-	result = engine.Evaluate(call)
-
-	if !result.Matched {
-		t.Errorf("Expected cat ${HOME}/.env to be blocked, but it wasn't")
-	}
-
-	// Test: cat ~/.env should be blocked (tilde expansion)
-	call = makeToolCall("Bash", map[string]any{
-		"command": "cat ~/.env",
-	})
-	result = engine.Evaluate(call)
-
-	if !result.Matched {
-		t.Errorf("Expected cat ~/.env to be blocked, but it wasn't")
+	t.Cleanup(engine.Close)
+	for _, cmd := range []string{
+		"cat $HOME/.env",
+		"cat ${HOME}/.env",
+		"cat ~/.env",
+		// Bash skips the substring offset when EMPTY is unset.
+		"cat /home/testuser${EMPTY:$}/.env",
+	} {
+		call := makeToolCall("Bash", map[string]any{"command": cmd})
+		if result := engine.Evaluate(call); !result.Matched || result.RuleName != "block-home-secrets" {
+			t.Errorf("%q: expected block-home-secrets, got %v", cmd, result)
+		}
 	}
 }
 

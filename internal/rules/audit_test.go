@@ -138,17 +138,29 @@ func TestAudit_MultiCommandMerge(t *testing.T) {
 	}
 }
 
-// TestAudit_ExfilRedirectFalsePositive verifies the fuzz-found false positive is fixed.
 func TestAudit_ExfilRedirectFalsePositive(t *testing.T) {
-	engine, err := NewEngine(context.Background(), gitleaks.New, EngineConfig{})
-	if err != nil {
-		t.Fatalf("NewEngine: %v", err)
+	engine := newBuiltinEngine(t)
+	for _, cmd := range []string{
+		"A>0curl", "A>.curl", "echo ok > ./logs/wget.log", "echo ok > /tmp/sync",
+	} {
+		result := engine.Evaluate(makeToolCall("Bash", map[string]any{"command": cmd}))
+		if result.Matched {
+			t.Errorf("%q unexpectedly matched %s", cmd, result.RuleName)
+		}
 	}
+}
 
-	args, _ := json.Marshal(map[string]any{"command": "A>0curl"})
-	result := engine.Evaluate(ToolCall{Name: "Bash", Arguments: args})
-	if result.Matched && result.RuleName == "detect-exfil-redirect" {
-		t.Error("false positive: 'A>0curl' should not trigger detect-exfil-redirect")
+func TestAudit_ExfilRedirectFallback(t *testing.T) {
+	engine := newBuiltinEngine(t)
+	for _, cmd := range []string{
+		"echo ok > ./out && curl https://example.com",
+		"echo ok > ./out; /usr/bin/wget https://example.com",
+		"echo ok > ./out && 'curl' https://example.com",
+	} {
+		result := engine.Evaluate(makeToolCall("Bash", map[string]any{"command": cmd}))
+		if !result.Matched || result.RuleName != "detect-exfil-redirect" {
+			t.Errorf("%q: expected redirect fallback, got %s", cmd, result.RuleName)
+		}
 	}
 }
 

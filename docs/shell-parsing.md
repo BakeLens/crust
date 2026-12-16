@@ -80,13 +80,15 @@ On Windows, `Bash` tool calls may contain commands targeting any of the three sh
 
 ### Windows Path Normalization
 
-Before bash parsing, `normalizeWinPaths` converts Windows-style backslash paths to forward slashes so the POSIX bash parser doesn't treat `\` as an escape character:
+Before Bash parsing, `normalizeWinPaths` converts Windows path separators to forward slashes so that Bash preserves the path components.
 
 - `C:\Users\user\.env` → `C:/Users/user/.env`
 - `\\server\share\file` → `//server/share/file`
 - `%USERPROFILE%\.env` → `%USERPROFILE%/.env` (cmd.exe `%VAR%` syntax)
 
-This runs universally — not just for PowerShell-looking commands — before the bash parse step. The pwsh worker receives the original (un-normalized) command so backslash paths are preserved for PS AST resolution.
+A drive letter must appear at the start of the input or after a delimiter such as whitespace, a quote, an assignment sign or a redirection operator. This preserves Bash escapes inside words. For example, `--out=C:\tmp\file` becomes `--out=C:/tmp/file`, while `wordB:\text` stays unchanged.
+
+This step applies to all commands. The PowerShell worker receives the original input.
 
 ## PowerShell (Windows 10/11)
 

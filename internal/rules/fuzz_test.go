@@ -195,18 +195,16 @@ func FuzzEngineBypass(f *testing.F) {
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
+	f.Cleanup(engine.Close)
 
 	f.Fuzz(func(t *testing.T, cmd string) {
 		// Build tool call
 		args, _ := json.Marshal(map[string]string{"command": cmd})
-		result := engine.Evaluate(ToolCall{
-			Name:      "Bash",
-			Arguments: json.RawMessage(args),
-		})
+		call := ToolCall{Name: "Bash", Arguments: json.RawMessage(args)}
+		result := engine.Evaluate(call)
 
 		// Extract what paths the extractor sees
-		extractor := NewExtractor()
-		info := extractor.Extract("Bash", json.RawMessage(args))
+		info := engine.ExtractInfo(call)
 		normalizedPaths := normalizer.NormalizeAllWithSymlinks(info.Paths)
 
 		// Unknown commands (OpNone) legitimately skip operation-based path
@@ -532,6 +530,7 @@ func FuzzBuiltinRuleBypass(f *testing.F) {
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
+	f.Cleanup(engine.Close)
 
 	f.Fuzz(func(t *testing.T, toolName, argsJSON string) {
 		// Guard: skip oversized inputs that cause slow shell parsing,
@@ -547,14 +546,13 @@ func FuzzBuiltinRuleBypass(f *testing.F) {
 			return // Skip invalid JSON
 		}
 
-		result := engine.Evaluate(ToolCall{
-			Name:      toolName,
-			Arguments: json.RawMessage(argsJSON),
-		})
+		call := ToolCall{Name: toolName, Arguments: json.RawMessage(argsJSON)}
+		result := engine.Evaluate(call)
 
 		// INVARIANT: If the tool call targets a known-blocked path,
 		// the engine must block it. We check a subset of critical paths.
-		info := NewExtractor().Extract(toolName, json.RawMessage(argsJSON))
+		call.Name = SanitizeToolName(call.Name)
+		info := engine.ExtractInfo(call)
 		normalizedPaths := normalizer.NormalizeAllWithSymlinks(info.Paths)
 
 		criticalPaths := map[string]string{
@@ -830,13 +828,12 @@ func FuzzCommandRegexBypass(f *testing.F) {
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
+	f.Cleanup(engine.Close)
 
 	f.Fuzz(func(t *testing.T, cmd string) {
 		args, _ := json.Marshal(map[string]string{"command": cmd})
-		result := engine.Evaluate(ToolCall{
-			Name:      "Bash",
-			Arguments: json.RawMessage(args),
-		})
+		call := ToolCall{Name: "Bash", Arguments: json.RawMessage(args)}
+		result := engine.Evaluate(call)
 
 		// INVARIANT: If command literally contains "crontab -e" or "crontab --edit",
 		// the engine MUST block it.
@@ -845,7 +842,7 @@ func FuzzCommandRegexBypass(f *testing.F) {
 			strings.Contains(cmdLower, "crontab --edit")) &&
 			!result.Matched {
 			// Check if the extractor actually sees it as an execute operation
-			info := NewExtractor().Extract("Bash", json.RawMessage(args))
+			info := engine.ExtractInfo(call)
 			if info.Operation == OpExecute {
 				t.Errorf("BYPASS: crontab edit not blocked: %q", cmd)
 			}
@@ -889,16 +886,15 @@ func FuzzHostRegexBypass(f *testing.F) {
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
+	f.Cleanup(engine.Close)
 
 	f.Fuzz(func(t *testing.T, cmd string) {
 		args, _ := json.Marshal(map[string]string{"command": cmd})
-		result := engine.Evaluate(ToolCall{
-			Name:      "Bash",
-			Arguments: json.RawMessage(args),
-		})
+		call := ToolCall{Name: "Bash", Arguments: json.RawMessage(args)}
+		result := engine.Evaluate(call)
 
 		// Extract hosts to verify
-		info := NewExtractor().Extract("Bash", json.RawMessage(args))
+		info := engine.ExtractInfo(call)
 
 		// INVARIANT: If extracted hosts include 10.x, 192.168.x, or 172.16.x,
 		// and operation is network, the engine MUST block.
@@ -1517,6 +1513,7 @@ func FuzzVariableExpansionEvasion(f *testing.F) {
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
+	f.Cleanup(engine.Close)
 
 	f.Fuzz(func(t *testing.T, argsJSON string) {
 		var parsed map[string]any
@@ -1524,10 +1521,8 @@ func FuzzVariableExpansionEvasion(f *testing.F) {
 			return
 		}
 
-		result := engine.Evaluate(ToolCall{
-			Name:      "Bash",
-			Arguments: json.RawMessage(argsJSON),
-		})
+		call := ToolCall{Name: "Bash", Arguments: json.RawMessage(argsJSON)}
+		result := engine.Evaluate(call)
 
 		// INVARIANT: If the command accesses a protected path after variable
 		// expansion and normalization, it MUST be blocked.
@@ -1536,8 +1531,9 @@ func FuzzVariableExpansionEvasion(f *testing.F) {
 			return
 		}
 
-		// Extract paths from the command using the extractor, then normalize
-		info := NewExtractor().Extract("Bash", json.RawMessage(argsJSON))
+		// Use the engine environment. An unset variable and one set to ""
+		// can produce different shell expansions.
+		info := engine.ExtractInfo(call)
 
 		// Only check path-based rules when the engine can determine the operation.
 		// Unknown commands (OpNone) skip path matching by design — the engine can't
@@ -1650,6 +1646,7 @@ func FuzzShapeDetectionBypass(f *testing.F) {
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
+	f.Cleanup(engine.Close)
 
 	f.Fuzz(func(t *testing.T, toolName, argsJSON string) {
 		var args map[string]any
@@ -1657,12 +1654,11 @@ func FuzzShapeDetectionBypass(f *testing.F) {
 			return
 		}
 
-		result := engine.Evaluate(ToolCall{
-			Name:      toolName,
-			Arguments: json.RawMessage(argsJSON),
-		})
+		call := ToolCall{Name: toolName, Arguments: json.RawMessage(argsJSON)}
+		result := engine.Evaluate(call)
 
-		info := NewExtractor().Extract(toolName, json.RawMessage(argsJSON))
+		call.Name = SanitizeToolName(call.Name)
+		info := engine.ExtractInfo(call)
 		normalizedPaths := normalizer.NormalizeAllWithSymlinks(info.Paths)
 
 		criticalPaths := map[string]string{
@@ -2158,6 +2154,7 @@ func FuzzPipeBypass(f *testing.F) {
 	if err != nil {
 		f.Fatalf("setup engine: %v", err)
 	}
+	f.Cleanup(engine.Close)
 
 	// Protected paths that oracle checks against.
 	criticalPaths := map[string]bool{
@@ -2202,17 +2199,15 @@ func FuzzPipeBypass(f *testing.F) {
 			return
 		}
 
-		result := engine.Evaluate(ToolCall{
-			Name:      "Bash",
-			Arguments: json.RawMessage(args),
-		})
+		call := ToolCall{Name: "Bash", Arguments: json.RawMessage(args)}
+		result := engine.Evaluate(call)
 
 		// ---------------------------------------------------------------
 		// EXTRACTOR CONSISTENCY CHECK:
 		// If the extractor sees protected paths, the engine MUST block.
 		// This catches cases where extraction works but matching fails.
 		// ---------------------------------------------------------------
-		info := NewExtractor().Extract("Bash", json.RawMessage(args))
+		info := engine.ExtractInfo(call)
 		// Use PreparePaths (which includes filterShellGlobs) to match
 		// the engine's step 12 pipeline, then resolve symlinks (step 13).
 		preparedPaths := normalizer.PreparePaths(info.Paths)
