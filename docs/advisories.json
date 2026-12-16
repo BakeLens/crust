@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-15",
+  "updated": "2026-12-16",
   "records": [
     {
       "id": "CVE-2024-48919",
@@ -492,12 +492,13 @@
     {
       "id": "CVE-2025-71427",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2025-71427",
-      "product": "MCP Ecosystem",
+      "product": "Office-PowerPoint-MCP-Server",
       "score": "7.6",
       "cwe": "CWE-22",
-      "status": "pending",
-      "summary": "Office-PowerPoint-MCP-Server through 2.0.7 contains a path traversal vulnerability that allows MCP callers to write and read files outside the working directory by supplying absolute paths or ../ sequences",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Presentation and image operations can access files outside the working directory.",
+      "source": "NVD",
+      "assessment": "The server resolves paths relative to its own working directory. Crust has no policy enforcing that directory for presentation and image operations."
     },
     {
       "id": "CVE-2026-0621",
@@ -510,22 +511,24 @@
     {
       "id": "CVE-2026-100858",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-100858",
-      "product": "MCP Ecosystem",
+      "product": "heym",
       "score": "7.6",
       "cwe": "CWE-918",
-      "status": "pending",
-      "summary": "heym before 0.0.109 contains a server-side request forgery vulnerability in the Slack, Discord, and Crawler workflow nodes",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Workflow nodes can connect to unintended network destinations.",
+      "source": "NVD",
+      "assessment": "The workflow service reads URLs from stored credentials and makes the requests itself."
     },
     {
       "id": "CVE-2026-101064",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-101064",
-      "product": "MCP Ecosystem",
+      "product": "Obot",
       "score": "8.3",
       "cwe": "CWE-918",
-      "status": "pending",
-      "summary": "Obot before v0.23.0 contains a server-side request forgery vulnerability in remote MCP server registration that allows privileged users to specify arbitrary URLs without destination validation",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Remote MCP registration allows server-side requests to restricted destinations.",
+      "source": "NVD",
+      "assessment": "Obot initiates connections during registration, outside the agent tool-call path."
     },
     {
       "id": "CVE-2026-103435",
@@ -538,12 +541,13 @@
     {
       "id": "CVE-2026-103758",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-103758",
-      "product": "MCP Ecosystem",
+      "product": "Obot",
       "score": "8.6",
       "cwe": "CWE-863",
-      "status": "pending",
-      "summary": "Obot 0.21.1 through 0.24.1 contains an authorization bypass vulnerability that allows authenticated users to reach MCP servers because the checkUI deny list omits the /mcp-connect-composite/ route",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Composite MCP connections omit an authorization check.",
+      "source": "NVD",
+      "assessment": "Obot decides which users may connect to each composite server. Crust does not evaluate those grants."
     },
     {
       "id": "CVE-2026-104850",
@@ -556,82 +560,90 @@
     {
       "id": "CVE-2026-105740",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-105740",
-      "product": "MCP Ecosystem",
+      "product": "Langflow",
       "score": "9.9",
       "cwe": "CWE-78",
-      "status": "pending",
-      "summary": "Langflow is a tool for building and deploying AI-powered agents and workflows",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Registering a stdio MCP server permits server-side command execution.",
+      "source": "NVD",
+      "assessment": "Langflow starts the process from its own server configuration. No separate agent shell call is required."
     },
     {
       "id": "CVE-2026-105741",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-105741",
-      "product": "MCP Ecosystem",
+      "product": "Langflow",
       "score": "7.1",
       "cwe": "CWE-290, CWE-345",
-      "status": "pending",
-      "summary": "Langflow is a tool for building and deploying AI-powered agents and workflows",
-      "source": "NVD"
+      "status": "none",
+      "summary": "The MCP configuration installer trusts an incorrect client address.",
+      "source": "NVD",
+      "assessment": "The installer makes its own trust decision about forwarded client addresses before writing configuration."
     },
     {
       "id": "CVE-2026-107824",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-107824",
-      "product": "MCP Ecosystem",
+      "product": "x64dbg-MCP Server",
       "score": "9.3",
       "cwe": "CWE-306",
-      "status": "pending",
-      "summary": "x64dbg-MCP Server is a native Model Context Protocol (MCP) plugin for x64dbg that exposes the debugger's full functionality over HTTP",
-      "source": "NVD"
+      "status": "none",
+      "summary": "The network listener exposes debugger operations without authentication.",
+      "source": "NVD",
+      "assessment": "Direct clients can reach the debugger listener independently of the agent gateway. Crust cannot authenticate them for the plugin."
     },
     {
       "id": "CVE-2026-108395",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-108395",
-      "product": "MCP Ecosystem",
+      "product": "MCP Java SDK",
       "score": "7.5",
       "cwe": "CWE-770",
-      "status": "pending",
-      "summary": "The Model Context Protocol Java SDK is the official Java SDK for Model Context Protocol servers and clients",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "HTTP transports buffer request bodies without a size bound.",
+      "source": "NVD",
+      "assessment": "The gateway caps individual JSON POSTs at 100 MiB. Concurrent requests and direct traffic can still exhaust SDK resources."
     },
     {
       "id": "CVE-2026-108671",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-108671",
-      "product": "MCP Ecosystem",
+      "product": "JeecgBoot",
       "score": "7.1",
       "cwe": "CWE-862",
-      "status": "pending",
-      "summary": "JeecgBoot through 3.9.5 contains a missing authorization vulnerability that allows any authenticated user to read MCP server configurations because the queryById permission check is commented out",
-      "source": "NVD"
+      "status": "none",
+      "summary": "MCP configuration records lack read authorization.",
+      "source": "NVD",
+      "assessment": "Access to configuration records is governed by the application's own API."
     },
     {
       "id": "CVE-2026-108714",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-108714",
-      "product": "MCP Ecosystem",
+      "product": "MCP Kotlin SDK",
       "score": "8.7",
       "cwe": "CWE-770",
-      "status": "pending",
-      "summary": "MCP Kotlin SDK through 0.15.0 contains an uncontrolled memory allocation vulnerability that allows remote clients to exhaust server memory because Application.mcpWebSocket installs Ktor WebSockets without a maxFrameSize limit",
-      "source": "NVD"
+      "status": "none",
+      "summary": "WebSocket frame allocation can exhaust memory.",
+      "source": "NVD",
+      "assessment": "The gateway checks the upgrade origin and then tunnels WebSocket traffic. The SDK controls frame allocation."
     },
     {
       "id": "CVE-2026-108859",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-108859",
-      "product": "MCP Ecosystem",
+      "product": "mcp-go",
       "score": "8.7",
       "cwe": "CWE-770",
-      "status": "pending",
-      "summary": "mcp-go through 1.2.1 contains a denial of service vulnerability in StreamableHTTPServer.ServeHTTP that allows remote unauthenticated attackers to exhaust memory by sending oversized POST bodies",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "The streamable HTTP server buffers unbounded POST bodies.",
+      "source": "NVD",
+      "assessment": "The gateway rejects JSON POSTs above 100 MiB. It cannot bound total memory across requests or limit direct access to the Go server."
     },
     {
       "id": "CVE-2026-108865",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-108865",
-      "product": "MCP Ecosystem",
+      "product": "Unla",
       "score": "8.8",
       "cwe": "CWE-287",
-      "status": "pending",
-      "summary": "AmoyLab Unla through 0.10.0 contains an authentication bypass vulnerability that allows unauthenticated attackers to obtain valid access tokens because the OAuth2 server never authenticates a resource owner",
-      "source": "NVD"
+      "status": "none",
+      "summary": "OAuth tokens can be issued without authenticating the resource owner.",
+      "source": "NVD",
+      "assessment": "The OAuth service issues the credentials before tool inspection begins."
     },
     {
       "id": "CVE-2026-108953",
@@ -654,22 +666,24 @@
     {
       "id": "CVE-2026-110616",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-110616",
-      "product": "MCP Ecosystem",
+      "product": "NullHub",
       "score": "9.2",
       "cwe": "CWE-306",
-      "status": "pending",
-      "summary": "NullHub through 2026.5.29 contains a missing authentication vulnerability that allows unauthenticated attackers to access the /api/* management API because the auth_token field defaults to null and is never assigned",
-      "source": "NVD"
+      "status": "none",
+      "summary": "The management API lacks authentication.",
+      "source": "NVD",
+      "assessment": "The affected management endpoints operate independently of the MCP tool gateway."
     },
     {
       "id": "CVE-2026-110842",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-110842",
-      "product": "MCP Ecosystem",
+      "product": "n8n",
       "score": "7.7",
       "cwe": "CWE-1321",
-      "status": "pending",
-      "summary": "n8n before 2.41.4 and 2.42.x before 2.42.1 contains a prototype pollution vulnerability in the MCP workflow-validation tool, whose interpreter evaluates caller-supplied code in the main process, reads inherited properties, and permits assignment onto shared prototypes",
-      "source": "NVD"
+      "status": "none",
+      "summary": "The workflow validator can mutate shared JavaScript prototypes.",
+      "source": "NVD",
+      "assessment": "The n8n interpreter evaluates the workflow and mutates objects inside its own process."
     },
     {
       "id": "CVE-2026-111767",
@@ -698,22 +712,27 @@
     {
       "id": "CVE-2026-112136",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-112136",
-      "product": "MCP Ecosystem",
+      "product": "Mendix Studio Pro 11",
       "score": "9.2",
       "cwe": "CWE-1327",
-      "status": "pending",
-      "summary": "A vulnerability has been identified in Mendix Studio Pro 11 (All versions >= V11.15.0 < V11.16.0), Mendix Studio Pro 11.12 (All versions >= V11.12.6 < V11.12.7)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "The MCP listener can accept connections beyond loopback.",
+      "source": "NVD",
+      "assessment": "The IDE controls the listening interface. An agent proxy cannot constrain direct connections to it."
     },
     {
       "id": "CVE-2026-114090",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-114090",
-      "product": "MCP Ecosystem",
+      "product": "Trigger.dev CLI",
       "score": "7.6",
       "cwe": "CWE-306",
-      "status": "pending",
-      "summary": "Trigger.dev cli-v3 from 3.0.0 before 4.5.4 contains a missing authentication vulnerability in the trigger dev --mcp server, which binds all network interfaces and exposes the /sse and /messages endpoints",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "An unauthenticated MCP listener exposes task operations to network and browser clients.",
+      "source": "NVD",
+      "assessment": "The HTTP gateway rejects cross-origin browser traffic routed through it. Direct network access to the CLI remains unauthenticated.",
+      "tests": [
+        "internal/mcpgateway/origin_test.go#TestCheckOrigin"
+      ]
     },
     {
       "id": "CVE-2026-115563",
@@ -756,12 +775,13 @@
     {
       "id": "CVE-2026-117568",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-117568",
-      "product": "MCP Ecosystem",
+      "product": "mcp-ffmpeg",
       "score": "7.3",
       "cwe": "CWE-78",
-      "status": "pending",
-      "summary": "mcp-ffmpeg through 1.0.5 contains an OS command injection vulnerability that allows attackers to run shell commands by supplying crafted videoPath or outputDir values to the resize-video, extract-audio and get-video-info tools",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Media tool arguments can alter shell commands assembled by the server.",
+      "source": "NVD",
+      "assessment": "The server constructs and invokes a shell internally. A media path alone does not establish a separate shell call that Crust can inspect."
     },
     {
       "id": "CVE-2026-117569",
@@ -786,42 +806,46 @@
     {
       "id": "CVE-2026-119025",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-119025",
-      "product": "MCP Ecosystem",
+      "product": "open (npm)",
       "score": "7.7",
       "cwe": "CWE-78",
-      "status": "pending",
-      "summary": "open 7.2.0 before 11.0.0 contains an OS command injection vulnerability that allows attackers to execute PowerShell code by supplying crafted URLs on Windows and WSL",
-      "source": "NVD"
+      "status": "none",
+      "summary": "URL handling on Windows and WSL can cause unintended PowerShell execution.",
+      "source": "NVD",
+      "assessment": "The library starts PowerShell inside the calling application, including during OAuth flows outside MCP tool dispatch."
     },
     {
       "id": "CVE-2026-121576",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-121576",
-      "product": "MCP Ecosystem",
+      "product": "MCP Server for WordPress",
       "score": "8.8",
       "cwe": "CWE-266",
-      "status": "pending",
-      "summary": "Incorrect Privilege Assignment vulnerability in AtlasAiDev MCP Server for WordPress ai-workflow-automation-ai-agent-hub allows Privilege Escalation.This issue affects MCP Server for WordPress: from n/a through 2.0.1.",
-      "source": "NVD"
+      "status": "none",
+      "summary": "The plugin assigns excessive privileges through version 2.0.1.",
+      "source": "NVD",
+      "assessment": "WordPress and the plugin assign roles on the server. Agent tool policies cannot enforce those grants."
     },
     {
       "id": "CVE-2026-125771",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-125771",
-      "product": "MCP Ecosystem",
+      "product": "MCP Server for WordPress",
       "score": "7.2",
       "cwe": "CWE-266",
-      "status": "pending",
-      "summary": "Incorrect Privilege Assignment vulnerability in AtlasAiDev MCP Server for WordPress ai-workflow-automation-ai-agent-hub allows Privilege Escalation.This issue affects MCP Server for WordPress: from n/a through 2.0.3.",
-      "source": "NVD"
+      "status": "none",
+      "summary": "The plugin assigns excessive privileges through version 2.0.3.",
+      "source": "NVD",
+      "assessment": "The plugin controls privilege assignment inside WordPress, outside the MCP gateway."
     },
     {
       "id": "CVE-2026-132567",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-132567",
-      "product": "GitHub Copilot",
+      "product": "GitHub Copilot CLI",
       "score": "7.8",
       "cwe": "CWE-427",
-      "status": "pending",
-      "summary": "Uncontrolled search path element in Github Copilot allows an unauthorized attacker to execute code locally.",
-      "source": "NVD"
+      "status": "none",
+      "summary": "An uncontrolled local search path can cause unintended code execution.",
+      "source": "NVD",
+      "assessment": "Copilot resolves local executables internally. A pre-tool hook cannot enforce the CLI's own search path."
     },
     {
       "id": "CVE-2026-148796",
@@ -1160,12 +1184,13 @@
     {
       "id": "CVE-2026-50125",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-50125",
-      "product": "MCP Ecosystem",
+      "product": "MKP",
       "score": "7.5",
       "cwe": "CWE-400",
-      "status": "pending",
-      "summary": "MKP is a Model Context Protocol server for Kubernetes",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Unbounded Kubernetes pod log reads can exhaust server memory.",
+      "source": "NVD",
+      "assessment": "The server retrieves log data after a small request. A gateway request-size cap does not limit those reads."
     },
     {
       "id": "CVE-2026-50548",
@@ -1239,12 +1264,13 @@
     {
       "id": "CVE-2026-58197",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-58197",
-      "product": "MCP Ecosystem",
+      "product": "ToolHive",
       "score": "8.8",
       "cwe": "CWE-284, CWE-306",
-      "status": "pending",
-      "summary": "ToolHive is a utility designed to simplify the deployment and management of Model Context Protocol servers",
-      "source": "NVD"
+      "status": "none",
+      "summary": "MCP server containers can reach services on the host.",
+      "source": "NVD",
+      "assessment": "Container network isolation and outbound connections belong to the runtime. Crust inspects the agent's requests."
     },
     {
       "id": "CVE-2026-58201",
@@ -1323,32 +1349,35 @@
     {
       "id": "CVE-2026-61647",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-61647",
-      "product": "MCP Ecosystem",
+      "product": "NotebookLM MCP",
       "score": "7.1",
       "cwe": "CWE-22, CWE-73",
-      "status": "pending",
-      "summary": "NotebookLM MCP is an MCP server and HTTP service for interacting with Google NotebookLM and exporting generated content to local vault directories",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Batch exports can write outside the configured vault.",
+      "source": "NVD",
+      "assessment": "The exporter constructs output paths on the server. Crust cannot confine its generated files to a particular vault."
     },
     {
       "id": "CVE-2026-63127",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-63127",
-      "product": "MCP Ecosystem",
+      "product": "RMCP (Rust SDK)",
       "score": "8.2",
       "cwe": "CWE-345",
-      "status": "pending",
-      "summary": "RMCP is an official Rust SDK for the Model Context Protocol",
-      "source": "NVD"
+      "status": "none",
+      "summary": "OAuth discovery fails to validate the protected resource identifier.",
+      "source": "NVD",
+      "assessment": "The SDK associates metadata with a resource during OAuth discovery before any tool call."
     },
     {
       "id": "CVE-2026-63128",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-63128",
-      "product": "MCP Ecosystem",
+      "product": "RMCP (Rust SDK)",
       "score": "7.5",
       "cwe": "CWE-400, CWE-401, CWE-772",
-      "status": "pending",
-      "summary": "RMCP is an official Rust SDK for the Model Context Protocol",
-      "source": "NVD"
+      "status": "none",
+      "summary": "The streamable HTTP transport retains unused session entries.",
+      "source": "NVD",
+      "assessment": "Session allocation and reclamation happen in the SDK. Limiting a single request does not limit the session table."
     },
     {
       "id": "CVE-2026-73217",
@@ -1379,52 +1408,63 @@
     {
       "id": "CVE-2026-77242",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77242",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "7.5",
       "cwe": "CWE-367, CWE-918",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Destination validation and connection can resolve a host to different addresses.",
+      "source": "NVD",
+      "assessment": "The Atlassian client resolves the host again when it connects. Crust cannot pin that server-side connection."
     },
     {
       "id": "CVE-2026-77243",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77243",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "8.8",
       "cwe": "CWE-862",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Tool dispatch fails to enforce configured tool visibility restrictions.",
+      "source": "NVD",
+      "assessment": "Crust inspects visible tool calls but does not inherit the server's enabled tool and toolset restrictions."
     },
     {
       "id": "CVE-2026-77244",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77244",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "10.0",
       "cwe": "CWE-287, CWE-303, CWE-862",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "HTTP token verification can accept an unverified caller.",
+      "source": "NVD",
+      "assessment": "The server authenticates tokens and selects service credentials. Crust cannot verify that identity on its behalf."
     },
     {
       "id": "CVE-2026-77246",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77246",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "7.4",
       "cwe": "CWE-22, CWE-200, CWE-441",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "An attachment upload can send server files to an untrusted destination.",
+      "source": "NVD",
+      "assessment": "A visible protected attachment path can be blocked. Destination selection from service headers remains under server control.",
+      "tests": [
+        "internal/mcpgateway/inspect_test.go#TestInspectRequest_AttachmentPaths"
+      ]
     },
     {
       "id": "CVE-2026-77247",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77247",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "8.3",
       "cwe": "CWE-73",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "Upload tools can read files outside the intended server workspace.",
+      "source": "NVD",
+      "assessment": "Crust blocks protected paths in a visible file_path argument. The MCP server still resolves other paths on its own filesystem.",
+      "tests": [
+        "internal/mcpgateway/inspect_test.go#TestInspectRequest_AttachmentPaths"
+      ]
     },
     {
       "id": "CVE-2026-77248",
@@ -1439,102 +1479,127 @@
     {
       "id": "CVE-2026-77251",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77251",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "8.3",
       "cwe": "CWE-1276",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Project and space filters can disclose restricted search results.",
+      "source": "NVD",
+      "assessment": "Crust has no knowledge of the server's permitted projects, spaces or search result permissions."
     },
     {
       "id": "CVE-2026-77253",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77253",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "7.1",
       "cwe": "CWE-22",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "Jira and Confluence uploads can disclose server-local files.",
+      "source": "NVD",
+      "assessment": "Crust checks protected attachment paths in proxied calls. It does not enforce the server's workspace boundary.",
+      "tests": [
+        "internal/mcpgateway/inspect_test.go#TestInspectRequest_AttachmentPaths"
+      ]
     },
     {
       "id": "CVE-2026-77254",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77254",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "9.1",
       "cwe": "CWE-306",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "HTTP callers can inherit shared Jira and Confluence credentials.",
+      "source": "NVD",
+      "assessment": "The server selects global credentials when per-user identity is missing. This decision occurs inside the service."
     },
     {
       "id": "CVE-2026-77255",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77255",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "8.6",
       "cwe": "CWE-22, CWE-441",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Issue updates can attach files outside the server workspace.",
+      "source": "NVD",
+      "assessment": "The issue update handler resolves its attachments list internally. Coverage of direct file_path uploads does not establish a guard for this list."
     },
     {
       "id": "CVE-2026-77256",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77256",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "8.3",
       "cwe": "CWE-732",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "OAuth backup files can have overly broad read permissions.",
+      "source": "NVD",
+      "assessment": "The server creates the token backup and sets its permissions independently of agent file operations."
     },
     {
       "id": "CVE-2026-77257",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77257",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "8.3",
       "cwe": "CWE-22",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "HTTP attachment tools accept unconstrained local paths.",
+      "source": "NVD",
+      "assessment": "The gateway can block a protected file_path before forwarding. It cannot establish the complete set of allowed paths on the remote host.",
+      "tests": [
+        "internal/mcpgateway/inspect_test.go#TestInspectRequest_AttachmentPaths"
+      ]
     },
     {
       "id": "CVE-2026-77258",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77258",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "7.7",
       "cwe": "CWE-22",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "Confluence uploads omit workspace path validation.",
+      "source": "NVD",
+      "assessment": "Crust can block a visible protected path before upload. Confluence's server-side path resolution remains unrestricted.",
+      "tests": [
+        "internal/mcpgateway/inspect_test.go#TestInspectRequest_AttachmentPaths"
+      ]
     },
     {
       "id": "CVE-2026-77259",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77259",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "7.7",
       "cwe": "CWE-22, CWE-552",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "Confluence attachments can disclose local credentials.",
+      "source": "NVD",
+      "assessment": "The protected-file rule blocks a visible .env attachment. Other readable server files may be outside the rule set.",
+      "tests": [
+        "internal/mcpgateway/inspect_test.go#TestInspectRequest_AttachmentPaths"
+      ]
     },
     {
       "id": "CVE-2026-77260",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77260",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "8.3",
       "cwe": "CWE-22",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "Jira and Confluence attachments permit unrestricted local file reads.",
+      "source": "NVD",
+      "assessment": "Direct attachment calls with protected file_path values are checked. Crust cannot enforce filesystem confinement on the server.",
+      "tests": [
+        "internal/mcpgateway/inspect_test.go#TestInspectRequest_AttachmentPaths"
+      ]
     },
     {
       "id": "CVE-2026-77261",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77261",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "7.1",
       "cwe": "CWE-918",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Some authentication modes omit redirect destination checks.",
+      "source": "NVD",
+      "assessment": "The downstream HTTP client follows redirects independently of the original tool arguments."
     },
     {
       "id": "CVE-2026-77262",
@@ -1549,22 +1614,24 @@
     {
       "id": "CVE-2026-77267",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77267",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "8.3",
       "cwe": "CWE-918",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Service URLs from HTTP headers lack destination validation.",
+      "source": "NVD",
+      "assessment": "The server builds clients from HTTP headers. Tool argument checks do not govern those connections."
     },
     {
       "id": "CVE-2026-77271",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77271",
-      "product": "MCP Ecosystem",
+      "product": "MCP Atlassian",
       "score": "8.3",
       "cwe": "CWE-22, CWE-94",
-      "status": "pending",
-      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
-      "source": "NVD"
+      "status": "none",
+      "summary": "Attachment writes can overwrite modules inside the working directory.",
+      "source": "NVD",
+      "assessment": "The application chooses the allowed write root and loads modules locally. Crust cannot establish which files the server will import."
     },
     {
       "id": "CVE-2026-77274",
@@ -1579,22 +1646,27 @@
     {
       "id": "CVE-2026-77363",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77363",
-      "product": "MCP Ecosystem",
+      "product": "obsidian-tc",
       "score": "8.8",
       "cwe": "CWE-346, CWE-1385",
-      "status": "pending",
-      "summary": "obsidian-tc is a governed, agent-ready Model Context Protocol server for Obsidian vaults",
-      "source": "NVD"
+      "status": "partial",
+      "summary": "The local HTTP transport lacks browser origin and host validation.",
+      "source": "NVD",
+      "assessment": "The HTTP gateway rejects untrusted origins and hosts for proxied requests. A separately reachable vault listener remains exposed.",
+      "tests": [
+        "internal/mcpgateway/origin_test.go#TestCheckOrigin"
+      ]
     },
     {
       "id": "CVE-2026-77366",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77366",
-      "product": "MCP Ecosystem",
+      "product": "obsidian-tc",
       "score": "9.9",
       "cwe": "CWE-639, CWE-863",
-      "status": "pending",
-      "summary": "obsidian-tc is a governed, agent-ready Model Context Protocol server for Obsidian vaults",
-      "source": "NVD"
+      "status": "none",
+      "summary": "A token can access vaults beyond its assigned scope.",
+      "source": "NVD",
+      "assessment": "The application must associate each authenticated identity with permitted vaults. Crust cannot infer those grants from a tool call."
     },
     {
       "id": "CVE-2026-86063",
