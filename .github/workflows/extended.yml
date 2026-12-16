@@ -1,0 +1,191 @@
+name: Extended checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# All pull requests run the full fuzz suite. Enable EXTENDED_CI on the
+# installation responsible for main, or dispatch both checks manually.
+jobs:
+  macos:
+    name: Go Test (macOS)
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.EXTENDED_CI == 'true')
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Set up tools for a standalone macOS SDK
+        if: vars.MACOS_SDKROOT != ''
+        env:
+          SDKROOT: ${{ vars.MACOS_SDKROOT }}
+        run: |
+          set -eu
+          test -f "$SDKROOT/usr/include/stdlib.h"
+          brew install node@24 llvm lld
+          echo "$(brew --prefix node@24)/bin" >> "$GITHUB_PATH"
+          {
+            echo "CC=$(brew --prefix llvm)/bin/clang"
+            echo "CXX=$(brew --prefix llvm)/bin/clang++"
+            echo "SDKROOT=$SDKROOT"
+            echo "CGO_CFLAGS=-isysroot $SDKROOT -fno-objc-msgsend-class-selector-stubs -Wno-unused-command-line-argument"
+            echo "CGO_LDFLAGS=-isysroot $SDKROOT -fuse-ld=lld --ld-path=$(brew --prefix lld)/bin/ld64.lld"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build (notui tag check)
+        run: go build -tags notui ./...
+
+      - name: Unit tests (with race detector)
+        run: go test -race -short ./...
+
+  fuzz:
+    name: Fuzz tests
+    if: github.event_name != 'push' || vars.EXTENDED_CI == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install missing C compiler
+        run: |
+          if ! command -v cc && command -v pacman; then
+            sudo pacman -Syu --needed --noconfirm base-devel
+          fi
+
+      - name: Build fuzz test binaries
+        run: |
+          go test -c -o /tmp/rules.fuzz ./internal/rules/
+          go test -c -o /tmp/httpproxy.fuzz ./internal/httpproxy/
+          go test -c -o /tmp/config.fuzz ./internal/config/
+          go test -c -o /tmp/mcpdiscover.fuzz ./internal/mcpdiscover/
+          go test -c -o /tmp/pathutil.fuzz ./internal/pathutil/
+          go test -c -o /tmp/security.fuzz ./internal/security/
+          go test -c -o /tmp/selfprotect.fuzz ./internal/selfprotect/
+          mkdir -p /tmp/fuzz-cache
+
+      - name: Restore fuzz corpus cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/fuzz-cache
+          key: fuzz-corpus-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            fuzz-corpus-${{ runner.os }}-
+
+      - name: Fuzz tests (critical, 30s each — every PR)
+        run: |
+          # Critical fuzz targets (30s each, sequential — these are the most
+          # security-sensitive and get more fuzzing time).
+          /tmp/rules.fuzz -test.fuzz=FuzzEngineBypass -test.fuzztime=30s -test.short -test.fuzzcachedir=/tmp/fuzz-cache
+          /tmp/rules.fuzz -test.fuzz=FuzzBuiltinRuleBypass -test.fuzztime=30s -test.short -test.fuzzcachedir=/tmp/fuzz-cache
+          /tmp/rules.fuzz -test.fuzz=FuzzNormalizeUnicode -test.fuzztime=30s -test.short -test.fuzzcachedir=/tmp/fuzz-cache
+          /tmp/rules.fuzz -test.fuzz=FuzzLoopbackRegex -test.fuzztime=30s -test.short -test.fuzzcachedir=/tmp/fuzz-cache
+          /tmp/rules.fuzz -test.fuzz=FuzzMCPToolBypass -test.fuzztime=30s -test.short -test.fuzzcachedir=/tmp/fuzz-cache
+          /tmp/rules.fuzz -test.fuzz=FuzzConfusableBypass -test.fuzztime=30s -test.short -test.fuzzcachedir=/tmp/fuzz-cache
+
+      - name: Fuzz tests (full suite, 15s each — parallelized)
+        run: |
+          # Run full suite in parallel batches (2 at a time) to cut wall time
+          # while keeping enough CPU per fuzzer for meaningful coverage.
+          # Each fuzz target gets its own process so failures are isolated.
+          # 15s to avoid spurious "context deadline exceeded" from the Go fuzz
+          # framework when CPU-contended shutdown races the timer.
+          parallel_fuzz() {
+            local bin="$1"; shift
+            local pids=()
+            local targets=()
+            local failed=0
+            for target in "$@"; do
+              "$bin" -test.fuzz="$target" -test.fuzztime=15s -test.short -test.fuzzcachedir=/tmp/fuzz-cache &
+              pids+=($!)
+              targets+=("$target")
+              # Cap concurrency at 2 for better per-target CPU utilization.
+              if [ "${#pids[@]}" -ge 2 ]; then
+                for i in "${!pids[@]}"; do
+                  if ! wait "${pids[$i]}"; then
+                    echo "::error::Fuzz target ${targets[$i]} FAILED"
+                    failed=1
+                  fi
+                done
+                pids=()
+                targets=()
+              fi
+            done
+            for i in "${!pids[@]}"; do
+              if ! wait "${pids[$i]}"; then
+                echo "::error::Fuzz target ${targets[$i]} FAILED"
+                failed=1
+              fi
+            done
+            return $failed
+          }
+          rc=0
+          parallel_fuzz /tmp/rules.fuzz \
+            FuzzNormalizerBypass FuzzParseShellCommands FuzzMatcherConsistency \
+            FuzzExtractBashCommand FuzzIsSuspiciousInput FuzzContainsObfuscation \
+            FuzzCommandRegexBypass FuzzHostRegexBypass \
+            FuzzJSONUnicodeEscapeBypass FuzzEvasionDetectionBypass FuzzGlobCommandBypass \
+            FuzzPipelineExtraction FuzzContentConfusableBypass FuzzVariableExpansionEvasion \
+            FuzzShapeDetectionBypass \
+            || rc=1
+          # FuzzNormalAgentFalsePositive and FuzzWebSearchURLBypass create a
+          # full engine per iteration (with DLP/gitleaks) — too slow for the
+          # 12s parallel batch. Run sequentially with more time.
+          /tmp/rules.fuzz -test.fuzz=FuzzNormalAgentFalsePositive -test.fuzztime=15s -test.short -test.fuzzcachedir=/tmp/fuzz-cache || rc=1
+          /tmp/rules.fuzz -test.fuzz=FuzzWebSearchURLBypass -test.fuzztime=15s -test.short -test.fuzzcachedir=/tmp/fuzz-cache || rc=1
+          # FuzzPipeBypass and FuzzForkBombDetection need constrained memory and
+          # single worker to avoid OOM when running alongside other fuzz targets.
+          GOMEMLIMIT=2GiB /tmp/rules.fuzz -test.fuzz=FuzzPipeBypass -test.fuzztime=15s -test.short -test.fuzzcachedir=/tmp/fuzz-cache -test.parallel=1 || rc=1
+          GOMEMLIMIT=2GiB /tmp/rules.fuzz -test.fuzz=FuzzForkBombDetection -test.fuzztime=15s -test.short -test.fuzzcachedir=/tmp/fuzz-cache -test.parallel=1 || rc=1
+          parallel_fuzz /tmp/httpproxy.fuzz \
+            FuzzParseSSEEventData FuzzCopyHeaders FuzzStripHopByHopHeaders \
+            FuzzParseEvent FuzzApplyResultToToolCalls \
+            FuzzBufferEvent FuzzForceNonStreaming \
+            || rc=1
+          parallel_fuzz /tmp/config.fuzz FuzzKeystoreJSON || rc=1
+          parallel_fuzz /tmp/mcpdiscover.fuzz FuzzMCPConfigPatch || rc=1
+          parallel_fuzz /tmp/pathutil.fuzz FuzzExpandMSYS2Path || rc=1
+          # FuzzInterceptAnthropicResponse initializes a rule engine (shell
+          # workers) whose startup cost can exceed 12s under CPU contention.
+          # Run standalone with 15s to avoid spurious deadline-exceeded failures.
+          /tmp/security.fuzz -test.fuzz=FuzzInterceptAnthropicResponse -test.fuzztime=15s -test.short -test.fuzzcachedir=/tmp/fuzz-cache || rc=1
+          parallel_fuzz /tmp/selfprotect.fuzz FuzzSelfProtectBypass || rc=1
+          exit $rc
+
+      - name: Upload failing fuzz corpus
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-failing-seeds
+          path: |
+            testdata/fuzz/
+            internal/rules/testdata/fuzz/
+            internal/httpproxy/testdata/fuzz/
+            internal/config/testdata/fuzz/
+            internal/mcpdiscover/testdata/fuzz/
+            internal/pathutil/testdata/fuzz/
+            internal/security/testdata/fuzz/
+            internal/selfprotect/testdata/fuzz/
+          retention-days: 30
+          if-no-files-found: ignore
