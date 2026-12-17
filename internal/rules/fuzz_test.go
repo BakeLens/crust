@@ -2248,7 +2248,9 @@ func FuzzPipeBypass(f *testing.F) {
 				// Only check single absolute paths — multi-word echo args produce
 				// multiple xargs arguments and normalizing them as one path is wrong.
 				if strings.HasPrefix(echoArg, "/") && !strings.ContainsRune(echoArg, ' ') {
-					normalized := normalizer.Normalize(echoArg)
+					// Bash consumes unquoted escapes before echo runs. Otherwise
+					// normalization turns /0\.env into /0/.env instead of /0.env.
+					normalized := normalizer.Normalize(unescapeShellLit(echoArg))
 					if isCriticalPath(normalized) {
 						// Get the wrapped command (first word after xargs)
 						wrappedCmd := firstLineFields(right)

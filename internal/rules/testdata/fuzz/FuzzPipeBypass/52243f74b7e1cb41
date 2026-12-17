@@ -1,0 +1,2 @@
+go test fuzz v1
+string("echo /0\\.env | xargs cat")

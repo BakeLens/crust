@@ -13,32 +13,35 @@ env:
   VERSION: ${{ github.event_name == 'push' && github.ref_name || 'dev' }}
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Listing unpublished drafts requires push access.
+    outputs:
+      builds: ${{ steps.plan.outputs.builds }}
+      ios: ${{ steps.plan.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_plan.py
+      - if: steps.plan.outputs.staged == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: prebuilt-apple
+          path: prebuilt/
+          if-no-files-found: error
+
   build:
+    needs: plan
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        include:
-          - os: ubuntu-latest
-            goos: linux
-            goarch: amd64
-            asset: crust-linux-amd64
-          - os: ubuntu-24.04-arm
-            goos: linux
-            goarch: arm64
-            asset: crust-linux-arm64
-          - os: macos-15-intel
-            goos: darwin
-            goarch: amd64
-            asset: crust-darwin-amd64
-          - os: macos-latest
-            goos: darwin
-            goarch: arm64
-            asset: crust-darwin-arm64
-          - os: windows-latest
-            goos: windows
-            goarch: amd64
-            asset: crust-windows-amd64.exe
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -71,6 +74,8 @@ jobs:
           path: ${{ matrix.asset }}
 
   ios:
+    needs: plan
+    if: needs.plan.outputs.ios != 'true'
     name: Build iOS xcframework
     runs-on: macos-latest
     steps:
@@ -122,7 +127,10 @@ jobs:
     name: Verify release artifacts
     permissions:
       contents: write
-    needs: [build, ios]
+    needs: [plan, build, ios]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' &&
+      (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.plan.outputs.ios == 'true'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
