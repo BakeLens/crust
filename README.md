@@ -370,6 +370,8 @@ Crust is open-source and in active development. We welcome contributions — PRs
 
 Maintainers can run the Release workflow manually to build and verify the CLI binaries and iOS archive without publishing. Only a `v*` tag push runs the GitHub release step.
 
+To reuse Apple builds, stage `crust-darwin-arm64` or the pair `Libcrust.xcframework.zip` and `Libcrust.xcframework.zip.sha256` on an unpublished draft **before** pushing the tag. Set the draft target to the full commit SHA. The release workflow checks each staged file against its GitHub SHA-256 digest and builds missing platforms as usual. A mismatched commit, incomplete iOS pair or failed checksum stops the release.
+
 - [Report a bug](https://github.com/BakeLens/crust/issues)
 - [Security vulnerabilities](SECURITY.md) — please report privately
 - [Discussions](https://github.com/BakeLens/crust/discussions)
