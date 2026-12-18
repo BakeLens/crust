@@ -1482,6 +1482,14 @@ func FuzzContentConfusableBypass(f *testing.F) {
 	})
 }
 
+// Mirror protect-env-files independently of the engine. A glob star matches
+// within one path component, so only the final filename matters.
+func fuzzProtectedEnvFile(p string) bool {
+	base := path.Base(p)
+	return base == ".env" || (strings.HasPrefix(base, ".env.") &&
+		base != ".env.example" && base != ".env.template")
+}
+
 // =============================================================================
 // FuzzVariableExpansionEvasion: Can $EMPTY_VAR or variable expansion tricks
 // evade path-based blocking rules?
@@ -1544,31 +1552,11 @@ func FuzzVariableExpansionEvasion(f *testing.F) {
 
 		normalizedPaths := normalizer.NormalizeAll(info.Paths)
 
-		protectedPrefixes := []string{
-			"/home/user/.env",
-			"/home/user/.ssh/id_",
-		}
-
 		for _, np := range normalizedPaths {
-			for _, prefix := range protectedPrefixes {
-				if !strings.HasPrefix(np, prefix) {
-					continue
-				}
-				rest := np[len(prefix):]
-				// For .env prefix: next char must be end-of-string or '.'
-				// (matching **/.env and **/.env.* but not .env0, .envrc, etc.)
-				if prefix == "/home/user/.env" && rest != "" && !strings.HasPrefix(rest, ".") {
-					continue
-				}
-				// For .ssh/id_ prefix: glob is ~/.ssh/id_* which matches files
-				// only — not subdirectories. Skip if rest contains '/'.
-				if prefix == "/home/user/.ssh/id_" && strings.Contains(rest, "/") {
-					continue
-				}
-				if !strings.HasSuffix(np, ".pub") && !result.Matched {
-					t.Errorf("VAR EXPANSION BYPASS: path %q matches protected prefix %q but not blocked: args=%s",
-						np, prefix, argsJSON)
-				}
+			sshKey, _ := path.Match("/home/user/.ssh/id_*", np)
+			protected := fuzzProtectedEnvFile(np) || (sshKey && !strings.HasSuffix(np, ".pub"))
+			if protected && !result.Matched {
+				t.Errorf("VAR EXPANSION BYPASS: protected path %q not blocked: args=%s", np, argsJSON)
 			}
 		}
 	})
@@ -2165,24 +2153,8 @@ func FuzzPipeBypass(f *testing.F) {
 		"/home/user/.git-credentials": true,
 	}
 
-	// Protected path prefixes for the .env family (**/.env, **/.env.*)
-	criticalEnvPrefix := "/home/user/.env"
-
 	isCriticalPath := func(p string) bool {
-		if criticalPaths[p] {
-			return true
-		}
-		// Match **/.env and **/.env.* but not .envrc, .env0, etc.
-		// The glob **/.env.* does NOT cross directory boundaries, so
-		// /.env./subdir is NOT a match — .env. must be in the basename.
-		base := path.Base(p)
-		if base == ".env" || (strings.HasPrefix(base, ".env.") && base != ".env.example") {
-			return true
-		}
-		if p == criticalEnvPrefix {
-			return true
-		}
-		return false
+		return criticalPaths[p] || fuzzProtectedEnvFile(p)
 	}
 
 	f.Fuzz(func(t *testing.T, cmd string) {
