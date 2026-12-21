@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-16",
+  "updated": "2026-12-21",
   "records": [
     {
       "id": "CVE-2024-48919",
@@ -735,6 +735,36 @@
       ]
     },
     {
+      "id": "CVE-2026-114123",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-114123",
+      "product": "MCP Ecosystem",
+      "score": "7.5",
+      "cwe": "CWE-306, CWE-1188",
+      "status": "pending",
+      "summary": "D365 F&O MCP Server is a Model Context Protocol server for querying Dynamics 365 Finance & Operations X++ code and metadata",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-115477",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-115477",
+      "product": "MCP Ecosystem",
+      "score": "7.1",
+      "cwe": "CWE-285, CWE-863",
+      "status": "pending",
+      "summary": "obsidian-tc is a governed, agent-ready Model Context Protocol server for Obsidian vaults",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-115478",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-115478",
+      "product": "MCP Ecosystem",
+      "score": "7.1",
+      "cwe": "CWE-459, CWE-863",
+      "status": "pending",
+      "summary": "obsidian-tc is a governed, agent-ready Model Context Protocol server for Obsidian vaults",
+      "source": "NVD"
+    },
+    {
       "id": "CVE-2026-115563",
       "url": "https://github.com/modelcontextprotocol/python-sdk/security/advisories/GHSA-qx49-fqc8-xw99",
       "product": "MCP Python SDK",
@@ -837,6 +867,16 @@
       "assessment": "The plugin controls privilege assignment inside WordPress, outside the MCP gateway."
     },
     {
+      "id": "CVE-2026-130796",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-130796",
+      "product": "MCP Ecosystem",
+      "score": "8.8",
+      "cwe": "CWE-212",
+      "status": "pending",
+      "summary": "Flowise 3.1.3 through 3.1.4 contains an information disclosure vulnerability that allows unauthenticated attackers to read MCP server bearer tokens via the GET /api/v1/public-chatflows/:id handler",
+      "source": "NVD"
+    },
+    {
       "id": "CVE-2026-132567",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-132567",
       "product": "GitHub Copilot CLI",
@@ -860,6 +900,16 @@
       "tests": [
         "internal/mcpgateway/origin_test.go#TestCheckOrigin"
       ]
+    },
+    {
+      "id": "CVE-2026-156671",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-156671",
+      "product": "Cursor",
+      "score": "8.6",
+      "cwe": "CWE-94",
+      "status": "pending",
+      "summary": "Cursor renders Git commit metadata (author name, author email and commit message) into Markdown hovers for the blame, timeline and source-control graph views with the MarkdownString marked isTrusted=true",
+      "source": "NVD"
     },
     {
       "id": "CVE-2026-21516",
