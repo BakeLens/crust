@@ -299,6 +299,33 @@ func cryptoDataDir(home, chain string) string {
 	return ""
 }
 
+// nanoDataDir returns the Nano node's default data directory
+// (https://docs.nano.org/running-a-node/configuration/):
+//   - Linux/FreeBSD: ~/Nano  (no dot prefix)
+//   - macOS:         ~/Library/Nano
+//   - Windows:       %LOCALAPPDATA%\Nano
+func nanoDataDir(home string) string {
+	switch runtime.GOOS {
+	case goosWindows:
+		appData := os.Getenv("LOCALAPPDATA")
+		if appData == "" {
+			appData = os.Getenv("APPDATA")
+		}
+		if appData != "" {
+			return filepath.Join(appData, "Nano")
+		}
+	case "darwin":
+		if home != "" {
+			return filepath.Join(home, "Library", "Nano")
+		}
+	default:
+		if home != "" {
+			return filepath.Join(home, "Nano")
+		}
+	}
+	return ""
+}
+
 func init() {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -328,6 +355,12 @@ func init() {
 			filepath.Join(home, ".sui"),
 			filepath.Join(home, ".aptos"),
 		)
+	}
+
+	// Nano (XNO): the node keeps its wallets (wallets.ldb, holding the seeds) in a
+	// data directory that does not follow the convention above.
+	if dir := nanoDataDir(home); dir != "" {
+		cryptoWalletDirs = append(cryptoWalletDirs, dir)
 	}
 
 	// Normalize wallet dirs: forward slashes + lowercase on case-insensitive

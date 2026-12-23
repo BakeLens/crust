@@ -276,9 +276,9 @@ func TestDocConsistency_CryptoChainCount(t *testing.T) {
 		}
 	}
 
-	// Hardcoded chains after the loop: solana, sui, aptos
+	// Hardcoded chains after the loop: solana, sui, aptos, nano
 	hardcoded := 0
-	for _, chain := range []string{".solana", ".sui", ".aptos"} {
+	for _, chain := range []string{".solana", ".sui", ".aptos", "nanoDataDir(home)"} {
 		if strings.Contains(cryptoFile, chain) {
 			hardcoded++
 		}

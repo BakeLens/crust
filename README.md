@@ -249,7 +249,7 @@ Crust ships with **44 security rules** (41 locked, 3 user-disablable) and **51 D
 | **Agent Config** | `.claude/settings.json`, `.cursor/mcp.json`, `.mcp.json` — prevents privilege escalation |
 | **DLP Token Detection** | Content-based scanning for real API keys and tokens (AWS, GitHub, Stripe, OpenAI, Anthropic, and [40 more](docs/how-it-works.md#dlp-secret-detection)) |
 | **Key Exfiltration** | Content-based PEM private key detection |
-| **Crypto Wallets** | BIP39 mnemonics, xprv/WIF keys (checksum-validated), wallet directories for 16 chains |
+| **Crypto Wallets** | BIP39 mnemonics, xprv/WIF keys (checksum-validated), wallet directories for 17 chains |
 | **Self-Protection** | Agents cannot read, modify, or disable Crust itself |
 | **Dangerous Commands** | `eval`/`exec` with dynamic code execution |
 

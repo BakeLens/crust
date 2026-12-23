@@ -3,10 +3,13 @@ package rules
 import (
 	"crypto/sha512"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/BakeLens/crust/internal/pathutil"
 )
 
 // BIP32 test vector 1 — well-known master extended private key.
@@ -274,6 +277,35 @@ func TestCryptoWalletPaths(t *testing.T) {
 			t.Errorf("hasCryptoWalletPath(%q) = false, want true (directory itself)", testDir)
 		}
 	})
+}
+
+func TestCryptoWalletPathsNano(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		t.Skip("no home directory")
+	}
+	dir := nanoDataDir(home)
+	if dir == "" {
+		t.Skip("no Nano data directory on this platform setup")
+	}
+	switch runtime.GOOS {
+	case "darwin":
+		if !strings.HasSuffix(pathutil.ToSlash(dir), "/Library/Nano") {
+			t.Errorf("macOS: nanoDataDir = %q, want ~/Library/Nano", dir)
+		}
+	case "linux":
+		if dir != filepath.Join(home, "Nano") {
+			t.Errorf("Linux: nanoDataDir = %q, want ~/Nano", dir)
+		}
+	}
+	wallets := filepath.Join(dir, "wallets.ldb")
+	if blocked, _ := hasCryptoWalletPath([]string{wallets}); !blocked {
+		t.Errorf("hasCryptoWalletPath(%q) = false, want true", wallets)
+	}
+	// A sibling that only shares the prefix must not match.
+	if blocked, _ := hasCryptoWalletPath([]string{dir + "Notes/todo.txt"}); blocked {
+		t.Errorf("hasCryptoWalletPath(%q) = true, want false", dir+"Notes/todo.txt")
+	}
 }
 
 func TestCryptoWalletPathsOSSpecific(t *testing.T) {
