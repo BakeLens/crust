@@ -283,7 +283,7 @@ BIP39 mnemonics are the universal seed phrase standard used by Bitcoin, Ethereum
 
 Step 14 blocks access to sensitive path prefixes including `/proc` and cryptocurrency wallet directories. Paths are computed at init using OS-specific data directories (e.g., `~/Library/Application Support/Bitcoin/` on macOS, `~/.bitcoin/` on Linux, `%LOCALAPPDATA%\Bitcoin` on Windows). This check runs **after symlink resolution** (step 13) so symlink bypasses are caught. New guards can be added to the `pathGuards` registry without modifying the pipeline.
 
-Protected chains: Bitcoin, Litecoin, Dogecoin, Dash, Ethereum, Electrum, Monero, Zcash, Cardano, Cosmos, Polkadot, Avalanche, Tron, Solana, Sui, Aptos.
+Protected chains: Bitcoin, Litecoin, Dogecoin, Dash, Ethereum, Electrum, Monero, Zcash, Cardano, Cosmos, Polkadot, Avalanche, Tron, Solana, Sui, Aptos, Nano (the node's data directory, `~/Nano` on Linux, `~/Library/Nano` on macOS, `%LOCALAPPDATA%\Nano` on Windows).
 
 ---
 
@@ -305,7 +305,7 @@ The rule engine can protect against various attack vectors:
 |----------|----------|
 | Credentials | .env, SSH keys, cloud creds, tokens, DLP secret detection |
 | System | `/etc/passwd`, `/etc/shadow`, binaries, kernel modules, boot |
-| Crypto Wallets | BIP39 mnemonics, xprv/WIF keys, wallet.dat, keystore (16 chains) |
+| Crypto Wallets | BIP39 mnemonics, xprv/WIF keys, wallet.dat, keystore (17 chains) |
 | Persistence | Shell RC, cron, systemd, git hooks, mobile background tasks |
 | Privilege Escalation | Sudoers, PAM, LD_PRELOAD |
 | Container Escape | Docker/containerd sockets |
