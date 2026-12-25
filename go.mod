@@ -10,12 +10,12 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gobwas/glob v1.1.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/muesli/termenv v0.16.0
 	github.com/mutecomm/go-sqlcipher/v4 v4.4.2
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/posener/complete/v2 v2.1.0
-	github.com/zalando/go-keyring v0.2.8
+	github.com/zalando/go-keyring v0.2.9
 	github.com/zricethezav/gitleaks/v8 v8.30.1
 	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca
 	golang.org/x/sys v0.51.0
