@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-16",
+  "updated": "2026-12-28",
   "records": [
     {
       "id": "CVE-2024-48919",
@@ -531,6 +531,16 @@
       "assessment": "Obot initiates connections during registration, outside the agent tool-call path."
     },
     {
+      "id": "CVE-2026-102735",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-102735",
+      "product": "MCP Ecosystem",
+      "score": "7.5",
+      "cwe": "CWE-346",
+      "status": "pending",
+      "summary": "mcp-server-kubernetes is a Model Context Protocol server for Kubernetes cluster management",
+      "source": "NVD"
+    },
+    {
       "id": "CVE-2026-103435",
       "url": "https://github.com/anthropics/claude-code/security/advisories/GHSA-5j29-h97v-84ch",
       "product": "Claude Code",
@@ -735,6 +745,36 @@
       ]
     },
     {
+      "id": "CVE-2026-114123",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-114123",
+      "product": "MCP Ecosystem",
+      "score": "7.5",
+      "cwe": "CWE-306, CWE-1188",
+      "status": "pending",
+      "summary": "D365 F&O MCP Server is a Model Context Protocol server for querying Dynamics 365 Finance & Operations X++ code and metadata",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-115477",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-115477",
+      "product": "MCP Ecosystem",
+      "score": "7.1",
+      "cwe": "CWE-285, CWE-863",
+      "status": "pending",
+      "summary": "obsidian-tc is a governed, agent-ready Model Context Protocol server for Obsidian vaults",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-115478",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-115478",
+      "product": "MCP Ecosystem",
+      "score": "7.1",
+      "cwe": "CWE-459, CWE-863",
+      "status": "pending",
+      "summary": "obsidian-tc is a governed, agent-ready Model Context Protocol server for Obsidian vaults",
+      "source": "NVD"
+    },
+    {
       "id": "CVE-2026-115563",
       "url": "https://github.com/modelcontextprotocol/python-sdk/security/advisories/GHSA-qx49-fqc8-xw99",
       "product": "MCP Python SDK",
@@ -837,6 +877,96 @@
       "assessment": "The plugin controls privilege assignment inside WordPress, outside the MCP gateway."
     },
     {
+      "id": "CVE-2026-126196",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-126196",
+      "product": "MCP Ecosystem",
+      "score": "8.1",
+      "cwe": "CWE-89, CWE-693",
+      "status": "pending",
+      "summary": "pgEdge Postgres MCP Server enables SQL queries against PostgreSQL databases through Model Context Protocol compatible clients",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-126197",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-126197",
+      "product": "MCP Ecosystem",
+      "score": "8.8",
+      "cwe": "CWE-89",
+      "status": "pending",
+      "summary": "pgEdge Postgres MCP Server enables SQL queries against PostgreSQL databases through Model Context Protocol compatible clients",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-128867",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-128867",
+      "product": "MCP Ecosystem",
+      "score": "8.8",
+      "cwe": "CWE-94",
+      "status": "pending",
+      "summary": "IBM Langflow OSS 1.0.0 through 1.13.0 Model Context Protocol (MCP) tool-call interface is intended to let authenticated clients run saved flows as tools, with custom component code restricted to administrators when that restriction is enabled",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-128876",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-128876",
+      "product": "MCP Ecosystem",
+      "score": "8.8",
+      "cwe": "CWE-284",
+      "status": "pending",
+      "summary": "IBM Langflow OSS 1.0.0 through 1.13.0 Model Context Protocol (MCP) tool-listing interface is intended to advertise saved flows as tools, with custom component code restricted to administrators when that control is enabled",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-130007",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-130007",
+      "product": "MCP Ecosystem",
+      "score": "7.9",
+      "cwe": "CWE-306",
+      "status": "pending",
+      "summary": "k8s-mcp-server manages Kubernetes clusters through the Model Context Protocol",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-130008",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-130008",
+      "product": "MCP Ecosystem",
+      "score": "8.2",
+      "cwe": "CWE-89, CWE-863",
+      "status": "pending",
+      "summary": "sqlite-mcp is a Model Context Protocol server for SQLite",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-130764",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-130764",
+      "product": "MCP Ecosystem",
+      "score": "8.3",
+      "cwe": "CWE-918",
+      "status": "pending",
+      "summary": "Obot from 0.8.0 before 0.27.0 contains a server-side request forgery vulnerability that allows Power User accounts to reach internal hosts by advertising a malicious OAuth token endpoint in remote MCP server metadata",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-130796",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-130796",
+      "product": "MCP Ecosystem",
+      "score": "8.8",
+      "cwe": "CWE-212",
+      "status": "pending",
+      "summary": "Flowise 3.1.3 through 3.1.4 contains an information disclosure vulnerability that allows unauthenticated attackers to read MCP server bearer tokens via the GET /api/v1/public-chatflows/:id handler",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-132121",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-132121",
+      "product": "MCP Ecosystem",
+      "score": "8.6",
+      "cwe": "CWE-1385",
+      "status": "pending",
+      "summary": "Supergateway 2.4.0 through 4.2.2 contains a cross-site WebSocket hijacking vulnerability in stdio-to-WebSocket mode that allows malicious web pages to connect by bypassing missing Origin header validation",
+      "source": "NVD"
+    },
+    {
       "id": "CVE-2026-132567",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-132567",
       "product": "GitHub Copilot CLI",
@@ -846,6 +976,56 @@
       "summary": "An uncontrolled local search path can cause unintended code execution.",
       "source": "NVD",
       "assessment": "Copilot resolves local executables internally. A pre-tool hook cannot enforce the CLI's own search path."
+    },
+    {
+      "id": "CVE-2026-134293",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-134293",
+      "product": "MCP Ecosystem",
+      "score": "8.8",
+      "cwe": "CWE-89",
+      "status": "pending",
+      "summary": "SurrealDB 3.1.0 before 4.0.0 contains an SQL injection vulnerability in its Model Context Protocol (MCP) server because the identifier validator (consume_backtick_ident and validate_identifier) treats the first backtick as the closing delimiter, ignoring escape characters that the SurrealQL parser honors",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-137184",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-137184",
+      "product": "MCP Ecosystem",
+      "score": "7.8",
+      "cwe": "CWE-214",
+      "status": "pending",
+      "summary": "PowerShell MCP is a Model Context Protocol server for headless Windows operations",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-137186",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-137186",
+      "product": "MCP Ecosystem",
+      "score": "8.7",
+      "cwe": "CWE-78",
+      "status": "pending",
+      "summary": "pluggedin-app is a self-hostable web interface for managing Model Context Protocol servers",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-137189",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-137189",
+      "product": "MCP Ecosystem",
+      "score": "9.3",
+      "cwe": "CWE-346",
+      "status": "pending",
+      "summary": "Jupyter MCP Server is a Model Context Protocol server for Jupyter",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-145373",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-145373",
+      "product": "MCP Ecosystem",
+      "score": "8.7",
+      "cwe": "CWE-918",
+      "status": "pending",
+      "summary": "MCP Atlassian is a Model Context Protocol (MCP) server for Atlassian products (Confluence and Jira)",
+      "source": "NVD"
     },
     {
       "id": "CVE-2026-148796",
@@ -860,6 +1040,16 @@
       "tests": [
         "internal/mcpgateway/origin_test.go#TestCheckOrigin"
       ]
+    },
+    {
+      "id": "CVE-2026-156671",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-156671",
+      "product": "Cursor",
+      "score": "8.6",
+      "cwe": "CWE-94",
+      "status": "pending",
+      "summary": "Cursor renders Git commit metadata (author name, author email and commit message) into Markdown hovers for the blame, timeline and source-control graph views with the MarkdownString marked isTrusted=true",
+      "source": "NVD"
     },
     {
       "id": "CVE-2026-21516",
@@ -1358,6 +1548,16 @@
       "assessment": "The exporter constructs output paths on the server. Crust cannot confine its generated files to a particular vault."
     },
     {
+      "id": "CVE-2026-62264",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-62264",
+      "product": "MCP Ecosystem",
+      "score": "7.5",
+      "cwe": "CWE-200, CWE-287, CWE-306",
+      "status": "pending",
+      "summary": "PDF Reader MCP is a Model Context Protocol server for reading PDF documents",
+      "source": "NVD"
+    },
+    {
       "id": "CVE-2026-63127",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-63127",
       "product": "RMCP (Rust SDK)",
@@ -1404,6 +1604,16 @@
       "tests": [
         "internal/rules/cve_test.go#TestCVE_2026_73218_PrivilegedContainer"
       ]
+    },
+    {
+      "id": "CVE-2026-75519",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-75519",
+      "product": "MCP Ecosystem",
+      "score": "8.8",
+      "cwe": "CWE-918",
+      "status": "pending",
+      "summary": "anymd is a Model Context Protocol server for reading PDF documents",
+      "source": "NVD"
     },
     {
       "id": "CVE-2026-77242",
@@ -1644,6 +1854,26 @@
       "assessment": "`block-ssrf-metadata` + `block-ssrf-private-network` block internal/metadata targets; external targets not interceptable"
     },
     {
+      "id": "CVE-2026-77318",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77318",
+      "product": "MCP Ecosystem",
+      "score": "7.3",
+      "cwe": "CWE-306",
+      "status": "pending",
+      "summary": "Jupyter MCP Server is a Model Context Protocol server for Jupyter",
+      "source": "NVD"
+    },
+    {
+      "id": "CVE-2026-77359",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77359",
+      "product": "MCP Ecosystem",
+      "score": "9.3",
+      "cwe": "CWE-350",
+      "status": "pending",
+      "summary": "Jupyter MCP Server is a Model Context Protocol server for Jupyter",
+      "source": "NVD"
+    },
+    {
       "id": "CVE-2026-77363",
       "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-77363",
       "product": "obsidian-tc",
@@ -1667,6 +1897,16 @@
       "summary": "A token can access vaults beyond its assigned scope.",
       "source": "NVD",
       "assessment": "The application must associate each authenticated identity with permitted vaults. Crust cannot infer those grants from a tool call."
+    },
+    {
+      "id": "CVE-2026-85735",
+      "url": "https://github.com/advisories/GHSA-56qh-7rgp-wfgr",
+      "product": "Unknown",
+      "score": "8.0",
+      "cwe": "CWE-78, CWE-88, CWE-184",
+      "status": "pending",
+      "summary": "mcp-shell-server: Allowlisted `git` permits arbitrary command execution via unfiltered `git -c` config keys (core.fsmonitor, diff.external)",
+      "source": "GHSA"
     },
     {
       "id": "CVE-2026-86063",
@@ -2071,6 +2311,16 @@
       "status": "full",
       "summary": "RCE in Cursor CLI via Cursor Agent MCP OAuth2 Communication",
       "assessment": "Shell AST parser detects injected commands in OAuth flow"
+    },
+    {
+      "id": "GHSA-wmqp-mjqx-wrvr",
+      "url": "https://github.com/modelcontextprotocol/servers/security/advisories/GHSA-wmqp-mjqx-wrvr",
+      "product": "servers",
+      "score": "8.0",
+      "cwe": "CWE-200",
+      "status": "pending",
+      "summary": "git MCP server returns unsanitized git stderr on promisor lazy-fetch errors, leaking username-segment and query/fragment remote URL credentials",
+      "source": "GHSA"
     },
     {
       "id": "GHSA-x2vq-h6v6-jhc6",
